@@ -7,27 +7,29 @@
   </tr>
   <tr>
     <td align="center"><em>Heute: das Gasventil mit dem Drehknopf (✱ und 1–7)</em></td>
-    <td align="center"><em>So soll es aussehen: Fotomontage mit dem Motoraufsatz (Erläuterung der Farben im Bild)</em></td>
+    <td align="center"><em>Fotomontage mit dem Motoraufsatz (Erläuterung der Farben im Bild)</em></td>
   </tr>
 </table>
 
 Ein kleiner Motor dreht den Thermostatknopf eines Gas-Raumheizers, gesteuert von einem WLAN-Chip mit Wochenplan.
 Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen Drehknopf gesteckt und lässt sich jederzeit wieder abziehen.
 
-> [!WARNING]
-> **Dieses Projekt ist noch in der Umsetzung und ungetestet.**
-> Bisher wurde nichts davon gebaut oder am Ofen ausprobiert. Wer jetzt nachbaut, baut einen Entwurf nach.
+> [!NOTE]
+> **Die Hardware ist gebaut und funktioniert.**
+> Platinen, Druckteile und alle Kaufteile sind da, zusammengebaut und laufen mit der Firmware aus diesem Repository (Stand 30. November 2026).
+> Die Maße passen genau zu einem Ofen. Wer nachbaut, muss sie am eigenen Ofen prüfen (siehe [Schritt 1](#schritt-1-prüfen-ob-der-eigene-ofen-passt)).
 
 ## Projektstatus (Stand: November 2026)
 
 | Bereich | Status |
 |---|---|
 | Idee und Messungen am Ofen | ✅ fertig |
-| Platinen (Hauptplatine, Bedienteil) | ✅ entworfen · 📦 bestellt, noch nicht geliefert |
-| Gehäuse und Motoraufsatz (3D-Druck) | ✅ entworfen · 📦 bestellt, noch nicht geliefert |
-| Firmware | 🛠️ erste Version, muss an den Motoraufsatz angepasst werden |
-| Zusammenbau | ⏳ noch nicht begonnen |
-| Test am Ofen | ⏳ noch nicht begonnen |
+| Platinen (Hauptplatine, Bedienteil) | ✅ geliefert, bestückt und in Betrieb |
+| Gehäuse und Motoraufsatz (3D-Druck) | ✅ geliefert und montiert |
+| Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
+| Firmware | ✅ Version 1.1.0: Referenzfahrt gegen den Anschlag ✱, Testmodus, Info-Menü, Update über die Weboberfläche |
+| Zusammenbau | ✅ fertig |
+| Test der Hardware | ✅ alles funktioniert |
 
 Was noch fehlt, steht unter [Offene Punkte](#offene-punkte).
 
@@ -202,7 +204,7 @@ Der Motorstrom ist auf etwa 0,7 A eingestellt (Widerstand R9 = 4,7 kΩ). Reicht 
     <td align="center" valign="top" width="50%"><img src="bilder/bedienteil_oben.png" alt="Bedienplatine von oben"></td>
   </tr>
   <tr>
-    <td align="center"><em>So soll die Bedieneinheit aussehen (gerendert aus dem 3D-Modell, außen 80,5 × 124 × 25 mm)</em></td>
+    <td align="center"><em>Die Bedieneinheit (gerendert aus dem 3D-Modell, außen 80,5 × 124 × 25 mm)</em></td>
     <td align="center"><em>Die Bedienplatine darin</em></td>
   </tr>
 </table>
@@ -262,7 +264,7 @@ Alle Teile werden bei einem **3D-Druckdienst** gedruckt. Material: **ASA** (FDM-
 - Füllung (Infill) mindestens 40 %, Wände mindestens 3 Linien.
 - `motor_kappe_zahnkranz` und `motor_ritzel`: flach liegend drucken (Zähne senkrecht zur Bauplatte), Füllung 60–100 %.
 - `displayklammer`: flach liegend, 100 % Füllung.
-- Tipp: eine zweite Kappe als Ersatz mitbestellen. Wie stramm sie auf dem Knopf sitzt, ist nur aus Fotos geschätzt.
+- Tipp: eine zweite Kappe als Ersatz mitbestellen. Die Rippen des Knopfs wurden nur aus Fotos ausgemessen; an einem anderen Ofen kann die Kappe strammer oder lockerer sitzen.
 
 Die Symbole + und − sind 0,8 mm tief in die weißen Tasten eingraviert und können mit Acryllack oder einem Lackstift schwarz ausgelegt werden.
 
@@ -284,7 +286,9 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Manuell übersteuern** mit + / − am Bedienteil oder im Browser. Das gilt bis zum nächsten Eintrag im Plan.
 - **Boost:** für eine einstellbare Dauer auf eine einstellbare Stufe (im Browser auch „+30 Minuten“).
 - **Urlaub:** eine eigene, meist niedrige Stufe für eine Anzahl Tage; ab einer einstellbaren Uhrzeit am Rückkehrtag wird wieder normal geheizt.
-- **Menü am Bedienteil:** beide Tasten gleichzeitig halten.
+- **Menü am Bedienteil:** beide Tasten gleichzeitig halten. Es enthält Zeitplan ein/aus, Boost, Urlaub, Referenzfahrt und **Info**.
+- **Info-Seiten am Display** (Menü → Info, mit + / − blättern, beide Tasten = zurück): Netzwerk (IP, WLAN, Signal), Firmware (Version, Build-Zeit, ESPHome-Version), System (Laufzeit, letzter Neustart, Motortreiber, letzte Referenzfahrt, Uhrzeit) und Sensoren.
+- **Versionsnummer:** steht in `heizung.yaml` unter `substitutions → version` und erscheint im Info-Menü und in der Weboberfläche unter Diagnose. Bei jeder Änderung hochzählen.
 - **Weboberfläche** mit Login, aufgeteilt in Bedienung, Wochenplan, Einstellungen und Diagnose. Sie zeigt auch Raumtemperatur, Luftfeuchte und (falls angeschlossen) die Ofentemperatur.
 - **Uhrzeit** kommt automatisch aus dem Internet (Zeitzone Europe/Zurich, in `heizung.yaml` änderbar).
 - **Fernzugriff von unterwegs** bitte nur über ein VPN (z. B. WireGuard am Router oder Tailscale), **nicht** über eine Portweiterleitung im Router.
@@ -293,13 +297,13 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 
 ![Screenshots der Weboberfläche](bilder/weboberflaeche.jpg)
 
-Die Screenshots sind mit der echten Weboberfläche aus `firmware/heizung_ui.js` aufgenommen, aber mit simulierten Gerätedaten, weil die Hardware noch nicht läuft. Ist das Handy auf helles Design eingestellt, erscheint die Oberfläche hell.
+Die Screenshots sind mit der echten Weboberfläche aus `firmware/heizung_ui.js` aufgenommen, aber mit simulierten Gerätedaten (entstanden, bevor die Hardware lief). Ist das Handy auf helles Design eingestellt, erscheint die Oberfläche hell.
 
 ---
 
 ## Nachbauen Schritt für Schritt
 
-> Bitte vorher [Sicherheit](#sicherheit) und [Offene Punkte](#offene-punkte) lesen. Der Aufbau ist noch nicht erprobt.
+> Bitte vorher [Sicherheit](#sicherheit) und [Offene Punkte](#offene-punkte) lesen. Der Aufbau ist an einem Ofen erprobt; für andere Öfen gilt Schritt 1.
 
 ### Schritt 1: Prüfen, ob der eigene Ofen passt
 
@@ -415,15 +419,12 @@ Schrauben M3 (DIN 912):
 
 ## Offene Punkte
 
-Bevor das System wirklich im Alltag laufen kann, fehlt noch:
+Die Hardware ist vollständig: Alle Teile sind geliefert, zusammengebaut und funktionieren (30. November 2026). Erledigt sind damit auch der erste Aufbau und der Hardware-Test. Umgesetzt sind außerdem die Übersetzung 34 : 22 als Startwerte, die Referenzfahrt ohne Endschalter (mit wenig Strom gegen den Anschlag ✱) und der stromlose Motor im Stillstand.
 
-- **Firmware: Stufen immer aus derselben Richtung anfahren**, weil Kappe und Zahnräder etwas Spiel haben. Der Rest ist umgesetzt: Übersetzung 34 : 22 als Startwerte, Referenzfahrt ohne Endschalter (mit wenig Strom gegen den Anschlag ✱), Motor im Stillstand stromlos.
-- **Erster Aufbau und Test** an echter Hardware, besonders:
-  - ob die Kraft des Motors reicht, um den Knopf zu drehen (nicht gemessen),
-  - ob der Knopf von ✱ nicht ohne Drücken weiter auf „Aus“ geht (die Referenzfahrt drückt gegen ✱) und welcher „Referenz Strom“ nötig ist, damit der Knopf von 7 aus sicher bis ✱ kommt,
-  - wie gut die Kappe auf dem Knopf sitzt,
-  - ob der Bildbereich des Displays genau im Fenster liegt.
-- **Montageort** des Hauptplatinen-Gehäuses festlegen.
+Noch offen:
+
+- **Firmware: Stufen immer aus derselben Richtung anfahren**, weil Kappe und Zahnräder etwas Spiel haben.
+- **Feinabgleich im Alltag:** Positionen für ✱, Stufe 1 und die Schritte pro Stufe an den Markierungen nachstellen, falls eine Stufe nicht genau getroffen wird.
 - **Fernzugriff** entscheiden (WireGuard, Tailscale oder Cloudflare Tunnel).
 
 ---
