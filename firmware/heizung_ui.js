@@ -18,6 +18,11 @@
   const stufeTxt = (s) => (s <= 0 ? '✱' : String(s));
   const hhmm = (ts) => { const d = new Date(ts * 1000); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
   const datum = (ts) => { const d = new Date(ts * 1000); return WT[(d.getDay() + 6) % 7] + ' ' + p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + '.'; };
+  const dauer = (sek) => {                  // Sekunden -> "3 Tage 04:12 h"
+    if (isNaN(sek)) return '–';
+    const t = Math.floor(sek / 86400), h = Math.floor(sek / 3600) % 24, m = Math.floor(sek / 60) % 60;
+    return (t ? t + (t === 1 ? ' Tag ' : ' Tage ') : '') + p2(h) + ':' + p2(m) + ' h';
+  };
   const farbe = (s) => { const a = [58, 44, 36], b = [255, 138, 42], f = s / 7; return 'rgb(' + a.map((x, i) => Math.round(x + (b[i] - x) * f)).join(',') + ')'; };
 
   async function post(domain, name, method, params) {
@@ -189,8 +194,13 @@
     ['Brenner', 'info', 'binary_sensor/Brenner'],
     ['Motortreiber (UART)', 'info', 'binary_sensor/Treiber UART'],
     ['Motorposition', 'info', 'sensor/Motorposition'],
-    ['WLAN', 'info', 'sensor/WLAN Signal'],
+    ['WLAN', 'info', 'text_sensor/WLAN Name'],
+    ['WLAN-Signal', 'info', 'sensor/WLAN Signal'],
     ['IP-Adresse', 'info', 'text_sensor/IP'],
+    ['Laufzeit', 'info', 'sensor/Laufzeit', 'dauer'],
+    ['Letzter Neustart', 'info', 'text_sensor/Neustart Grund'],
+    ['Firmware', 'info', 'text_sensor/Firmware'],
+    ['ESPHome', 'info', 'text_sensor/ESPHome Version'],
     ['Gerät', 'button', 'Neustart', 'Neustart'],
     ['Firmware-Update'],
     ['Datei im OTA-Format (…ota.bin)', 'fw'],
@@ -206,6 +216,7 @@
       else if (typ === 'switch') r = '<button class="sw' + (val('switch/' + name, false) ? ' an' : '') + '" data-a="sw" data-v="' + esc(name) + '"><i></i></button>';
       else if (typ === 'button') r = '<button class="kl" data-a="btn" data-v="' + esc(name) + '">' + e[3] + '</button>';
       else if (typ === 'fw') r = '<button class="kl" data-a="fw">Datei wählen …</button>';
+      else if (e[3] === 'dauer') r = '<span class="grau">' + dauer(num(name, NaN)) + '</span>';
       else r = '<span class="grau">' + esc(S[name] ? S[name].state : '–') + '</span>';
       h += '<div class="ez"><span>' + lab + '</span>' + r + '</div>';
     });

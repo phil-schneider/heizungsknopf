@@ -7,6 +7,9 @@
 #include <cstring>
 #include <ctime>
 #include <string>
+#if defined(ESP_PLATFORM)
+#include <esp_system.h>   // esp_reset_reason()
+#endif
 
 namespace hz {
 
@@ -214,6 +217,57 @@ inline uint32_t tmc_ihold_irun(int prozent) {
   if (irun > 31) irun = 31;
   const int ihold = irun / 2;
   return (uint32_t) ihold | ((uint32_t) irun << 8) | (4u << 16);
+}
+
+// ---------------------------------------------------------------------
+// Info-Seiten im Menü
+// ---------------------------------------------------------------------
+
+// Build-Zeit aus __DATE__ ("Nov 30 2026") und __TIME__ ("19:20:05") -> "30.11.26 19:20"
+inline std::string fmt_build(const char *datum, const char *zeit) {
+  static const char *const MON[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  char m[4] = {0};
+  int tag = 0, jahr = 0, hh = 0, mm = 0;
+  if (sscanf(datum, "%3s %d %d", m, &tag, &jahr) != 3) return std::string(datum);
+  int mon = 0;
+  for (int i = 0; i < 12; i++)
+    if (strcmp(m, MON[i]) == 0) mon = i + 1;
+  sscanf(zeit, "%d:%d", &hh, &mm);
+  char b[20];
+  snprintf(b, sizeof(b), "%02d.%02d.%02d %02d:%02d", tag, mon, jahr % 100, hh, mm);
+  return std::string(b);
+}
+
+// Laufzeit in Sekunden -> "3 T 04:12" bzw. "04:12 h" (Stunden:Minuten)
+inline std::string fmt_laufzeit(uint32_t sek) {
+  const uint32_t t = sek / 86400, h = (sek / 3600) % 24, m = (sek / 60) % 60;
+  char b[24];
+  if (t > 0) snprintf(b, sizeof(b), "%u T %02u:%02u", (unsigned) t, (unsigned) h, (unsigned) m);
+  else snprintf(b, sizeof(b), "%02u:%02u h", (unsigned) h, (unsigned) m);
+  return std::string(b);
+}
+
+// Grund des letzten Neustarts (Werte von esp_reset_reason_t aus ESP-IDF)
+inline const char *neustart_text(int grund) {
+  switch (grund) {
+    case 1: return "Strom ein";
+    case 2: return "Reset-Taste";
+    case 3: return "Neustart/Update";
+    case 4: return "Absturz";
+    case 5: case 6: case 7: return "Watchdog";
+    case 8: return "Deep Sleep";
+    case 9: case 14: return "Unterspannung";
+    case 11: case 12: return "USB/JTAG";
+    default: return "unbekannt";
+  }
+}
+inline const char *neustart_grund() {
+#if defined(ESP_PLATFORM)
+  return neustart_text((int) esp_reset_reason());
+#else
+  return neustart_text(0);
+#endif
 }
 
 }  // namespace hz
