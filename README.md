@@ -291,7 +291,6 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Versionsnummer:** steht in `heizung.yaml` unter `substitutions → version` und erscheint im Info-Menü und in der Weboberfläche unter Diagnose. Bei jeder Änderung hochzählen.
 - **Weboberfläche** mit Login, aufgeteilt in Bedienung, Wochenplan, Einstellungen und Diagnose. Sie zeigt auch Raumtemperatur, Luftfeuchte und (falls angeschlossen) die Ofentemperatur.
 - **Uhrzeit** kommt automatisch aus dem Internet (Zeitzone Europe/Zurich, in `heizung.yaml` änderbar).
-- **Fernzugriff von unterwegs** bitte nur über ein VPN (z. B. WireGuard am Router oder Tailscale), **nicht** über eine Portweiterleitung im Router.
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
 
@@ -425,7 +424,6 @@ Noch offen:
 
 - **Firmware: Stufen immer aus derselben Richtung anfahren**, weil Kappe und Zahnräder etwas Spiel haben.
 - **Feinabgleich im Alltag:** Positionen für ✱, Stufe 1 und die Schritte pro Stufe an den Markierungen nachstellen, falls eine Stufe nicht genau getroffen wird.
-- **Fernzugriff** entscheiden (WireGuard, Tailscale oder Cloudflare Tunnel).
 
 ---
 
