@@ -19,13 +19,21 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 > Platinen, Druckteile und alle Kaufteile sind da, zusammengebaut und laufen mit der Firmware aus diesem Repository (Stand 30. November 2026).
 > Die Maße passen genau zu einem Ofen. Wer nachbaut, muss sie am eigenen Ofen prüfen (siehe [Schritt 1](#schritt-1-prüfen-ob-der-eigene-ofen-passt)).
 
-## Projektstatus (Stand: November 2026)
+> [!IMPORTANT]
+> **Neu: Gehäuse des Bedienteils Version 0.4 (5. Dezember 2026).**
+> In Version 0.3 saßen die Tasterlöcher 6,25 mm seitlich und 2,5 mm zu hoch, und das Sichtfenster lag etwa 3 mm zu weit oben (man sah einen Streifen der Display-Platine).
+> Neu zu drucken sind nur **`schale.stl`** und **`rueckdeckel.stl`**. Alle anderen Teile bleiben gleich.
+> Vorher am besten den kleinen **`display_testrahmen.stl`** drucken und das Display damit anprobieren, siehe [Testdruck](#testdruck-zuerst-den-display-testrahmen-drucken).
+> Neu ist außerdem eine **[Montageanleitung mit Bildern](#montageanleitung-mit-bildern)**: wo welche Gewindeeinsätze und Schrauben hinkommen.
+
+## Projektstatus (Stand: Dezember 2026)
 
 | Bereich | Status |
 |---|---|
 | Idee und Messungen am Ofen | ✅ fertig |
 | Platinen (Hauptplatine, Bedienteil) | ✅ geliefert, bestückt und in Betrieb |
-| Gehäuse und Motoraufsatz (3D-Druck) | ✅ geliefert und montiert |
+| Gehäuse und Motoraufsatz (3D-Druck) | ✅ geliefert und montiert; **Bedienteil-Gehäuse v0.4** (Taster und Sichtfenster korrigiert) liegt bereit und wird noch gedruckt |
+| Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
 | Firmware | ✅ Version 1.1.0: Referenzfahrt gegen den Anschlag ✱, Testmodus, Info-Menü, Update über die Weboberfläche |
 | Zusammenbau | ✅ fertig |
@@ -37,7 +45,7 @@ Was noch fehlt, steht unter [Offene Punkte](#offene-punkte).
 
 ## Inhalt
 
-1. [Projektstatus](#projektstatus-stand-november-2026)
+1. [Projektstatus](#projektstatus-stand-dezember-2026)
 2. [Warum gibt es dieses Projekt?](#warum-gibt-es-dieses-projekt)
 3. [Was ist das Ziel?](#was-ist-das-ziel)
 4. [Wie alles zusammenhängt](#wie-alles-zusammenhängt)
@@ -118,8 +126,10 @@ Falls das Diagramm nicht angezeigt wird, hier dasselbe als Skizze:
 |---|---|---|
 | [`platinen/hauptplatine/`](platinen/hauptplatine) | `hauptplatine_Gerber.zip`, `hauptplatine_BOM_JLCPCB.csv`, `hauptplatine_CPL_JLCPCB.csv`, `hauptplatine.kicad_pcb` | Hauptplatine bestellen (fertig bestückt) oder in KiCad ansehen |
 | [`platinen/bedienteil/`](platinen/bedienteil) | dieselben vier Dateien für das Bedienteil | Bedienplatine bestellen |
-| [`3d-druck/stl/`](3d-druck/stl) | 12 STL-Dateien | Gehäuse und Motoraufsatz bei einem Druckdienst drucken lassen |
-| [`3d-druck/step/`](3d-druck/step) | dieselben 12 Teile als STEP | Teile in einem CAD-Programm ansehen oder anpassen |
+| [`3d-druck/stl/`](3d-druck/stl) | 12 STL-Dateien + `display_testrahmen.stl` | Gehäuse und Motoraufsatz drucken (selbst oder beim Druckdienst); Bedienteil-Gehäuse in Version 0.4 |
+| [`3d-druck/step/`](3d-druck/step) | dieselben Teile als STEP | Teile in einem CAD-Programm ansehen oder anpassen |
+| [`3d-druck/cad/`](3d-druck/cad) | `bedienteil_gehaeuse.py` | CadQuery-Skript, aus dem Schale, Rückdeckel, Gitterhalter und Testrahmen erzeugt werden (prüft auch auf Überschneidungen) |
+| [`montage/`](montage) | 11 Montagebilder (PNG) und alle zusammen als PDF | Wo welche Gewindeeinsätze, Schrauben und Gewindestifte hinkommen |
 | [`firmware/`](firmware) | `heizung.yaml`, `heizung_logik.h`, `heizung_ui.js`, `secrets.example.yaml` | Software für den ESP32 (ESPHome) |
 | [`bilder/`](bilder) | Vorschaubilder der Platinen und Druckteile | für diese Anleitung |
 
@@ -204,7 +214,7 @@ Der Motorstrom ist auf etwa 0,7 A eingestellt (Widerstand R9 = 4,7 kΩ). Reicht 
     <td align="center" valign="top" width="50%"><img src="bilder/bedienteil_oben.png" alt="Bedienplatine von oben"></td>
   </tr>
   <tr>
-    <td align="center"><em>Die Bedieneinheit (gerendert aus dem 3D-Modell, außen 80,5 × 124 × 25 mm)</em></td>
+    <td align="center"><em>Die Bedieneinheit (gerendert aus dem 3D-Modell v0.3, außen 80,5 × 124 × 25 mm)</em></td>
     <td align="center"><em>Die Bedienplatine darin</em></td>
   </tr>
 </table>
@@ -242,15 +252,15 @@ Hauptplatine und Bedienteil sind mit einem **handelsüblichen Netzwerk-Patchkabe
 
 ![Alle 12 Druckteile](bilder/druckteile.png)
 
-Alle Teile werden bei einem **3D-Druckdienst** gedruckt. Material: **ASA** (FDM-Druck). ASA hält Temperaturen bis etwa 90 °C aus; **PLA ist ungeeignet**, weil es in der Nähe des Ofens weich wird.
+Die Teile werden mit einem eigenen 3D-Drucker oder bei einem **3D-Druckdienst** gedruckt. Material: **ASA** (FDM-Druck). ASA hält Temperaturen bis etwa 90 °C aus; **PLA ist ungeeignet**, weil es in der Nähe des Ofens weich wird.
 
 | Datei | Stück | Farbe | Baugruppe | Größe (mm) |
 |---|---|---|---|---|
 | `motor_kappe_zahnkranz.stl` | 1 | schwarz | Motoraufsatz | 54 × 54 × 16,5 |
 | `motor_ritzel.stl` | 1 | schwarz | Motoraufsatz | 36 × 36 × 13,8 |
 | `motor_halter.stl` | 1 | schwarz | Motoraufsatz | 66 × 89 × 24 |
-| `schale.stl` | 1 | schwarz | Bedienteil | 80,5 × 124 × 25 |
-| `rueckdeckel.stl` | 1 | schwarz | Bedienteil | 75 × 118,5 × 12 |
+| `schale.stl` (**v0.4**) | 1 | schwarz | Bedienteil | 80,5 × 124 × 25 |
+| `rueckdeckel.stl` (**v0.4**) | 1 | schwarz | Bedienteil | 75 × 118,5 × 12 |
 | `gitterhalter.stl` | 1 | schwarz | Bedienteil | 44 × 76 × 12,5 |
 | `gitter_gegenplatte.stl` | 1 | schwarz | Bedienteil | 40 × 73 × 22 |
 | `displayklammer.stl` | **2** | schwarz | Bedienteil | 10 × 10,5 × 1,5 |
@@ -258,13 +268,32 @@ Alle Teile werden bei einem **3D-Druckdienst** gedruckt. Material: **ASA** (FDM-
 | `taste_minus.stl` | 1 | weiß | Bedienteil | 15,5 × 15,5 × 10,9 |
 | `hp_wanne.stl` | 1 | schwarz | Gehäuse Hauptplatine | 76 × 97 × 29 |
 | `hp_deckel.stl` | 1 | schwarz | Gehäuse Hauptplatine | 76 × 72 × 22 |
+| `display_testrahmen.stl` | 1 | beliebig | Testdruck (wird nicht eingebaut) | 80,5 × 60 × 10 |
 
-**Hinweise für den Druckdienst** (meist gibt es dafür ein Notizfeld):
+**Druckhinweise** (beim Druckdienst ins Notizfeld kopieren):
 
 - Füllung (Infill) mindestens 40 %, Wände mindestens 3 Linien.
+- `schale` und `display_testrahmen`: mit der **Front nach unten** auf die Druckplatte legen.
 - `motor_kappe_zahnkranz` und `motor_ritzel`: flach liegend drucken (Zähne senkrecht zur Bauplatte), Füllung 60–100 %.
-- `displayklammer`: flach liegend, 100 % Füllung.
+- `displayklammer`: flach liegend, 100 % Füllung. Die zwei Klammern sind nur 10 × 10,5 × 1,5 mm groß und gehen in der Lieferung leicht verloren.
 - Tipp: eine zweite Kappe als Ersatz mitbestellen. Die Rippen des Knopfs wurden nur aus Fotos ausgemessen; an einem anderen Ofen kann die Kappe strammer oder lockerer sitzen.
+
+#### Testdruck: zuerst den Display-Testrahmen drucken
+
+Wo das Glas auf der Display-Platine sitzt, ist bei diesen 2,42"-Modulen je nach Händler verschieden und nirgends veröffentlicht. Online findet man nur die Maße des Panels selbst (Glas 60,5 × 37 mm, sichtbarer Bereich 57,01 × 29,49 mm, aktive Fläche 55,01 × 27,49 mm). Das Sichtfenster in v0.4 ist so groß wie der sichtbare Bereich und hat nach oben und unten je etwa 1 mm Reserve.
+
+Bevor die ganze Schale gedruckt wird (mehrere Stunden), deshalb erst **`display_testrahmen.stl`** drucken (etwa 30 Minuten). Er enthält nur den Displaybereich der Schale: Front mit Sichtfenster, die zwei Haken oben, die Anlageleisten und die zwei Klammerdome.
+
+1. Display oben unter die zwei Haken schieben, unten flach auflegen.
+2. Von vorne prüfen: Ist **kein blauer Streifen** der Display-Platine zu sehen und bei eingeschaltetem Display das **ganze Bild** sichtbar, passt es. Dann die Schale drucken.
+3. Passt es nicht: in [`3d-druck/cad/bedienteil_gehaeuse.py`](3d-druck/cad/bedienteil_gehaeuse.py) den Wert `WIN_DY` (Versatz des Fensters, in mm) anpassen und neu erzeugen, oder ein Foto von vorne machen und den Versatz daraus bestimmen.
+
+#### Versionen des Bedienteil-Gehäuses
+
+| Version | Datum | Änderung |
+|---|---|---|
+| v0.3 | 17.11.2026 | erste gedruckte Version |
+| **v0.4** | 05.12.2026 | **Tasterlöcher korrigiert**: In v0.3 war der Bezugspunkt des Taster-Bauteils im Platinenlayout (Anschluss 1) als Tastermitte verwendet worden. Die echte Tastermitte liegt 6,25 mm weiter rechts und 2,5 mm tiefer, genau in der Platinenmitte. Die Platine sitzt jetzt mittig, die Taster mittig unter dem Display. **Sichtfenster** 3 mm tiefer und 29,5 statt 31 mm hoch. Platinendome und Schraublöcher im Rückdeckel bei x = ±20 mm, Schiene (Schwalbenschwanz) mittig. Gitterhalter, Gegenplatte, Tasten und Displayklammern sind in der Form unverändert. |
 
 Die Symbole + und − sind 0,8 mm tief in die weißen Tasten eingraviert und können mit Acryllack oder einem Lackstift schwarz ausgelegt werden.
 
@@ -329,9 +358,10 @@ Hersteller fertigen meist eine Mindestmenge (oft 5 Platinen), bestücken lassen 
 
 ### Schritt 3: Druckteile bestellen
 
-1. Alle 12 STL-Dateien aus [`3d-druck/stl/`](3d-druck/stl) bei einem Druckdienst hochladen (z. B. Craftcloud, JLC3DP oder ein lokaler Anbieter).
-2. Material **ASA**, Verfahren **FDM**, Farben und Stückzahlen wie in der [Tabelle oben](#5-die-gehäuse-und-druckteile). Die Displayklammer wird **2×** gebraucht.
-3. Die Druckhinweise ins Notizfeld kopieren.
+1. Zuerst den [Display-Testrahmen](#testdruck-zuerst-den-display-testrahmen-drucken) drucken und mit dem eigenen Display prüfen.
+2. Dann die 12 STL-Dateien aus [`3d-druck/stl/`](3d-druck/stl) selbst drucken oder bei einem Druckdienst hochladen (z. B. Craftcloud, JLC3DP oder ein lokaler Anbieter).
+3. Material **ASA**, Verfahren **FDM**, Farben und Stückzahlen wie in der [Tabelle oben](#5-die-gehäuse-und-druckteile). Die Displayklammer wird **2×** gebraucht.
+4. Die Druckhinweise beachten bzw. ins Notizfeld kopieren.
 
 ### Schritt 4: Einkaufsliste für die übrigen Teile
 
@@ -349,20 +379,32 @@ Hersteller fertigen meist eine Mindestmenge (oft 5 Platinen), bestücken lassen 
 | Zylinderschrauben M3 (DIN 912) | siehe unten | |
 | dünne Litzen | | für Display und Motor |
 
-Schrauben M3 (DIN 912):
+Schrauben M3 (DIN 912) – die Längen sind an den Druckteilen nachgemessen (Dezember 2026):
 
-- 4 × M3 × 8: Motor am Halter
-- 2 × M3 × 10 oder 12: Stellschrauben am Motorhalter
-- 4 × M3 × 10: Deckel des Hauptplatinen-Gehäuses
-- 2 × M3 × 10 oder 12: Displayklammern
-- 2 × M3 × 16: Gitterhalter
-- Rückdeckel des Bedienteils: 4 × ca. M3 × 12 und 2 × ca. M3 × 8 (Länge beim Zusammenbau prüfen)
+| Stelle | Schraube | Stück | Grenze / Hinweis |
+|---|---|---|---|
+| Displayklammern → Klammerdom | **M3 × 6** | 2 | höchstens 6 mm: hinter dem Einsatz ist die Front nur 0,6 mm dick, M3 × 8 drückt sie heraus (notfalls 2 Unterlegscheiben unterlegen) |
+| Rückdeckel → Platinendome (durch Distanzhülse und Platine) | M3 × 12, **besser M3 × 14** | 4 | 12 mm greift 3,4 mm, 14 mm greift 5,4 mm in den Einsatz; höchstens 15 mm |
+| Rückdeckel → Eckdome oben | **M3 × 8** | 2 | höchstens 9 mm |
+| Gitterhalter → Gegenplatte | M3 × 16 | 2 | 6 mm Gewinde im Einsatz; bis M3 × 20 möglich |
+| Motor → Halter | M3 × 8 | 4 | das Gewinde im Motor ist nur etwa 4,5 mm tief |
+| Stellschrauben im Motorhalter | M3 × 10 oder 12 | 2 | drücken gegen die Blendenfront |
+| Deckel des Hauptplatinen-Gehäuses | **nur M3 × 10** | 4 | M3 × 12 stößt unten durch den Boden der Wanne; Köpfe sitzen etwa 19 mm tief, langer Inbus 2,5 mm nötig |
+| Gewindestifte in der Kappe | M3 × 6–8 | 2 | nur leicht anziehen |
+| Gewindestift im Ritzel | M3 × 6–8 | 1 | fest auf die Abflachung der Motorwelle |
+
+Statt der Displayklammern gehen notfalls auch große M3-Unterlegscheiben (Karosseriescheiben Ø 12 mm).
 
 ### Schritt 5: Zusammenbauen
 
+Alle Schritte gibt es auch als Bilder: [Montageanleitung mit Bildern](#montageanleitung-mit-bildern).
+
 **Vorbereiten**
 
-- Alle Gewindeeinsätze mit dem Lötkolben in die vorgesehenen Löcher drücken (Temperaturangabe des Herstellers beachten).
+- Alle 19 Gewindeeinsätze mit dem Lötkolben einschmelzen. Bei ruthex-Einsätzen etwa 10–15 °C über der Drucktemperatur des Materials, für ASA also etwa 250–270 °C (Angabe des Herstellers beachten).
+  - Das **glatte, schmalere Ende** des Einsatzes zuerst ins Loch, die Riffelung bleibt oben.
+  - Ohne Kraft senkrecht einsinken lassen, bis der Einsatz **bündig** ist, nicht tiefer. An den Klammerdomen des Bedienteils und in der Wanne der Hauptplatine sind dahinter nur 0,6 bzw. 0,8 mm Material.
+  - Direkt danach kurz etwas Flaches, Kaltes auf den Einsatz drücken, damit er gerade und bündig sitzt. Die Lötspitze nicht verzinnen.
 - Ggf. die RJ45-Buchsen einlöten.
 
 **Bedienteil**
@@ -370,15 +412,16 @@ Schrauben M3 (DIN 912):
 1. Am Display die Lötbrücke **D2 schließen** (ein Lötpunkt über beide Felder). Ohne sie antwortet das Display nicht richtig.
 2. Vier Litzen direkt an die Lötpunkte an der linken kurzen Seite des Displays löten (GND, VCC, SCL, SDA) und an die gleichnamigen Stifte von **J2** auf der Bedienplatine.
    **Keinen Dupont-Stecker** auf J2 stecken: Er ist etwa 2,5 mm zu hoch für das Gehäuse.
-3. Display von innen in die Schale legen, Glas nach vorne zum Fenster. Oben unter die zwei Haken schieben, unten mit den zwei Displayklammern festschrauben.
-4. Tasten einsetzen, Bedienplatine auf die vier Dome legen, Rückdeckel aufschrauben.
+   Werden die Litzen stattdessen an die Lötpunkte oben in der Mitte gelötet, müssen sie direkt nach hinten und dann nach unten gebogen werden. Laufen sie über die Oberkante des Displays, kommt es nicht ganz unter die Haken.
+3. Display von innen in die Schale legen, Glas nach vorne zum Fenster. Die Oberkante (Seite ohne Flachkabel-Aussparung) schräg unter die zwei Haken oben schieben, bis sie an der Wand anstößt, dann die Unterkante flach auflegen. Unten je eine Displayklammer auf die zwei Dome legen, die längere Seite zeigt über das Display, und mit M3 × 6 leicht anziehen. **Die Befestigungslöcher in den Ecken des Displays werden nicht benutzt.**
+4. Tasten von innen einsetzen (PLUS oben), Bedienplatine auf die vier Dome legen (RJ45-Buchse unten im Ausschnitt). Die Platine hat keine eigenen Schrauben: Sie wird von den vier langen Schrauben des Rückdeckels gehalten. Rückdeckel mit 4 × M3 × 14 (oder 12) und 2 × M3 × 8 aufschrauben.
 5. Gegenplatte hinter das Gitter, Gitterhalter davor, mit 2 × M3 × 16 verschrauben. Gehäuse von oben auf die Schiene schieben.
    Das Kabel an der Scharnierseite der Tür mit etwas Schlaufe verlegen, damit die Tür noch aufgeht.
 
 **Motoraufsatz**
 
 1. Motor mit 4 × M3 × 8 von oben an den Halter schrauben, das Kabel zeigt dabei nicht zur Blende.
-2. Ritzel auf die Motorwelle stecken und mit der Madenschraube auf der flachen Seite der Welle festziehen.
+2. Ritzel auf die Motorwelle stecken: **dicke Nabe nach unten zum Motor, Zähne nach oben**. Die Abflachung der Welle und die Gewindebohrung zeigen nach vorne (weg von der Blende). 0,7–1 mm Luft zur Motorplatte lassen (z. B. eine Visitenkarte unterlegen) und den Gewindestift fest auf die flache Seite der Welle ziehen.
 3. Halter von oben über den Knopf auf die Blende setzen. Die zwei Stellschrauben so weit eindrehen, dass der Halter waagerecht steht.
 4. Kappe von oben auf den Knopf stecken und leicht drehen, bis Rippen und Zähne greifen. Die zwei Madenschrauben nur leicht anziehen.
 5. Das dünne Kupferröhrchen des Thermostatfühlers (tritt rechts unter der Blende aus) dabei nicht knicken.
@@ -386,8 +429,41 @@ Schrauben M3 (DIN 912):
 **Hauptplatine**
 
 1. Motorlitzen in den JST-Stecker crimpen und an J3 stecken. Die Kabel laufen durch die Kerben im Wannenrand.
-2. Platine in die Wanne legen, Deckel mit 4 × M3 × 10 aufschrauben.
+2. Platine in die Wanne legen, Deckel mit 4 × M3 × 10 aufschrauben (nicht länger als 10 mm).
 3. Gehäuse mit Schrauben oder Kabelbindern an den drei Laschen befestigen, etwa 30–80 cm vom Knopf entfernt und nicht direkt über heißen Flächen.
+
+### Montageanleitung mit Bildern
+
+Die Bilder sind direkt aus den Druckdateien erzeugt. Farben: **gelb** = Gewindeeinsatz, **blau / lila** = Schraube, **rot** = Gewindestift, gestrichelter Pfeil = Richtung, in der das Teil eingesetzt wird. Alle Bilder zusammen zum Ausdrucken: [`montage/Montageanleitung_Heizungsknopf.pdf`](montage/Montageanleitung_Heizungsknopf.pdf).
+
+**Bedienteil (Gehäuse v0.4)**
+
+| | |
+|---|---|
+| ![8 Gewindeeinsätze in der Schale](montage/01_bedienteil_schale_einsaetze.png) | ![Display, Displayklammern und Tasten](montage/02_bedienteil_display_klammern_tasten.png) |
+| **1** · 8 Gewindeeinsätze in der Schale (4 Platinendome, 2 Klammerdome, 2 Eckdome) | **2** · Display unter die Haken, Displayklammern mit M3 × 6, Tasten von innen |
+| ![Rückdeckel mit 6 Schrauben](montage/03_bedienteil_rueckdeckel.png) | ![Gitterhalter und Gegenplatte](montage/04_bedienteil_gitterhalter.png) |
+| **3** · Rückdeckel: 4 × M3 × 14 (oder 12) durch die Platine, 2 × M3 × 8 oben | **4** · Gitterhalter vor, Gegenplatte hinter dem Gitter, 2 Einsätze und 2 × M3 × 16 |
+
+**Motoraufsatz**
+
+| | |
+|---|---|
+| ![Motor an den Halter schrauben](montage/05_motoraufsatz_motor_an_halter.png) | ![Stellschrauben in den Beinen des Halters](montage/06_motoraufsatz_stellschrauben.png) |
+| **5** · Motor von unten an die Platte, 4 × M3 × 8 von oben | **6** · 2 Einsätze und 2 Stellschrauben in den Beinen |
+| ![Einsätze und Gewindestifte in Kappe und Ritzel](montage/07_motoraufsatz_kappe_ritzel.png) | ![Ritzel auf die Motorwelle](montage/08_motoraufsatz_ritzel_auf_welle.png) |
+| **7** · Einsätze und Gewindestifte in Kappe und Ritzel | **8** · Ritzel auf die Motorwelle: Nabe unten, Abflachung nach vorne, 0,7–1 mm Luft |
+
+**Gehäuse der Hauptplatine**
+
+| | |
+|---|---|
+| ![4 Gewindeeinsätze in der Wanne](montage/09_hauptplatine_wanne_einsaetze.png) | ![Deckel mit 4 Schrauben](montage/10_hauptplatine_deckel.png) |
+| **9** · 4 Gewindeeinsätze in die Dome der Wanne | **10** · Platine einlegen, Deckel mit 4 × M3 × 10 |
+
+**Was sich von v0.3 zu v0.4 geändert hat**
+
+![Tasterlöcher in v0.3 und v0.4](montage/11_bedienteil_v03_zu_v04_taster.png)
 
 ### Schritt 6: Firmware aufspielen
 
@@ -422,6 +498,7 @@ Die Hardware ist vollständig: Alle Teile sind geliefert, zusammengebaut und fun
 
 Noch offen:
 
+- **Bedienteil-Gehäuse v0.4 drucken:** zuerst den Display-Testrahmen drucken und prüfen, ob das Sichtfenster genau passt, dann Schale und Rückdeckel drucken.
 - **Firmware: Stufen immer aus derselben Richtung anfahren**, weil Kappe und Zahnräder etwas Spiel haben.
 - **Feinabgleich im Alltag:** Positionen für ✱, Stufe 1 und die Schritte pro Stufe an den Markierungen nachstellen, falls eine Stufe nicht genau getroffen wird.
 
