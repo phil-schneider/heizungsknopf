@@ -35,7 +35,7 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 | Gehäuse und Motoraufsatz (3D-Druck) | ✅ geliefert und montiert; **Bedienteil-Gehäuse v0.4** (Taster und Sichtfenster korrigiert) liegt bereit und wird noch gedruckt |
 | Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
-| Firmware | ✅ Version 1.1.1: Referenzfahrt gegen den Anschlag 7, Stufen 1–7, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche |
+| Firmware | ✅ Version 1.2.0: Referenzfahrt gegen den Anschlag 7, Stufen 1–7, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche, Display-Zeitfenster |
 | Zusammenbau | ✅ fertig |
 | Test der Hardware | ✅ alles funktioniert |
 
@@ -318,6 +318,7 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Urlaub:** eine eigene, meist niedrige Stufe für eine Anzahl Tage; ab einer einstellbaren Uhrzeit am Rückkehrtag wird wieder normal geheizt.
 - **Menü am Bedienteil:** beide Tasten gleichzeitig halten. Es enthält Zeitplan ein/aus, Boost, Urlaub, Referenzfahrt und **Info**.
 - **Info-Seiten am Display** (Menü → Info, mit + / − blättern, beide Tasten = zurück): Netzwerk (IP, WLAN, Signal), Firmware (Version, Build-Zeit, ESPHome-Version), System (Laufzeit, letzter Neustart, Motortreiber, letzte Referenzfahrt, Uhrzeit) und Sensoren.
+- **Display schonen:** Nach jeder Bedienung ist das Display 60 Sekunden hell, dann gedimmt und nach weiteren 4 Minuten aus. Wer es dauernd ablesen möchte, schaltet unter Einstellungen → Anzeige „Gedimmt anlassen“ ein: Im eingestellten Zeitfenster (z. B. 07:00 bis 22:00) bleibt es dann gedimmt an, ausserhalb geht es wie gewohnt aus. Die gedimmte Helligkeit ist einstellbar. Ein OLED altert mit jeder Stunde, in der es leuchtet, und stehende Elemente wie die Trennlinien brennen mit der Zeit leicht ein. Gedimmt geht das deutlich langsamer.
 - **Versionsnummer:** steht in `heizung.yaml` unter `substitutions → version` und erscheint im Info-Menü und in der Weboberfläche unter Diagnose. Bei jeder Änderung hochzählen.
 - **Weboberfläche** mit Login, aufgeteilt in Bedienung, Wochenplan, Einstellungen und Diagnose. Sie zeigt auch Raumtemperatur, Luftfeuchte und (falls angeschlossen) die Ofentemperatur.
 - **Uhrzeit** kommt automatisch aus dem Internet (Zeitzone Europe/Zurich, in `heizung.yaml` änderbar).

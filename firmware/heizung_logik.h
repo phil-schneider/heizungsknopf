@@ -156,6 +156,14 @@ inline std::string fmt_zeit(time_t t) {
   return std::string(b);
 }
 
+// Liegt die Minute des Tages (0 … 1439) im Zeitfenster [von, bis)?
+// Das Fenster darf über Mitternacht gehen (z. B. 22:00 – 06:00). von == bis heisst: ganzer Tag.
+inline bool im_zeitfenster(int minute, int von, int bis) {
+  if (von == bis) return true;
+  if (von < bis) return minute >= von && minute < bis;
+  return minute >= von || minute < bis;
+}
+
 // ---------------------------------------------------------------------
 // TMC2209 Eindraht-UART (Datenblatt Kap. 4). Adresse 0, weil MS1 = MS2 = GND.
 // ---------------------------------------------------------------------

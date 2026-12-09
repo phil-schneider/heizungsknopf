@@ -14,6 +14,12 @@
 #  Info: 4 Seiten (Netzwerk, Firmware, System, Sensoren), +/- blättern, beide = zurück.
 #  Firmware-Version steht unter substitutions → version (bei Änderungen hochzählen).
 #
+#  DISPLAY: nach jeder Bedienung 60 s hell („Helligkeit“), dann gedimmt („Helligkeit
+#  gedimmt“), nach weiteren 4 min aus. Mit „Display gedimmt an“ bleibt es im Zeitfenster
+#  „Display an von“ … „Display an bis“ gedimmt an statt auszugehen (z. B. tagsüber),
+#  ausserhalb geht es wie gewohnt aus. Fenster über Mitternacht ist möglich; von = bis
+#  heisst ganzer Tag.
+#
 #  Dateien im selben Ordner:  heizung.yaml · heizung_logik.h · heizung_ui.js · secrets.yaml
 #
 #  Stufen 1 … 7 (ab 1.1.1 ohne ✱; alte Planeinträge „=0“ gelten als 1).
@@ -32,7 +38,7 @@
 
 substitutions:
   name: heizung
-  version: "1.1.1"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.2.0"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
   speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
   homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
@@ -135,6 +141,8 @@ time:
               // Ein Wechsel im Plan beendet die manuelle Übersteuerung
               if (hz::wechsel_bei(tag, minute)) id(manuell) = false;
               id(neu_berechnen).execute();
+              // Display-Zeitfenster: nur prüfen, wenn gerade niemand bedient
+              if (!id(wake_display).is_running()) id(display_ruhe).execute();
               // Tägliche Referenzfahrt
               if (id(ref_taeglich).state && !id(testmodus).state && id(ui_mode) == 0 && !id(homing_laeuft) &&
                   now.hour == id(ref_zeit).hour && now.minute == id(ref_zeit).minute) {
@@ -732,7 +740,7 @@ script:
           id(knob).set_max_speed(${speed});
       - script.execute: homing
 
-  # Display: 60 s hell, dann gedimmt, nach 5 min aus
+  # Display: 60 s hell, dann gedimmt, nach 5 min Ruhezustand (aus oder, im Zeitfenster, gedimmt an)
   - id: wake_display
     mode: restart
     then:
@@ -742,12 +750,32 @@ script:
           id(disp) = 2;
       - delay: 60s
       - lambda: |-
-          id(oled).set_contrast(0.01f);
+          id(oled).set_contrast(id(cfg_dimm).state / 100.0f);
           id(disp) = 1;
       - delay: 240s
+      - script.execute: display_ruhe
+
+  # Ruhezustand des Displays ohne Bedienung: im Zeitfenster gedimmt an, sonst aus.
+  # Läuft am Ende von wake_display und jede Minute (dann nur, wenn wake_display nicht läuft).
+  - id: display_ruhe
+    then:
       - lambda: |-
-          id(oled).turn_off();
-          id(disp) = 0;
+          auto now = id(uhr).now();
+          bool an = false;
+          if (id(disp_dauer).state && now.is_valid())
+            an = hz::im_zeitfenster(now.hour * 60 + now.minute,
+                                    id(disp_von).hour * 60 + id(disp_von).minute,
+                                    id(disp_bis).hour * 60 + id(disp_bis).minute);
+          if (an) {
+            if (id(disp) != 1) {
+              id(oled).turn_on();
+              id(oled).set_contrast(id(cfg_dimm).state / 100.0f);
+              id(disp) = 1;
+            }
+          } else if (id(disp) != 0) {
+            id(oled).turn_off();
+            id(disp) = 0;
+          }
 
   # Hinweis-Rahmen für 2,5 s
   - id: zeige_hinweis
@@ -1131,6 +1159,23 @@ number:
       - script.execute: wake_display
     web_server: {sorting_group_id: grp_einst, sorting_weight: 5}
 
+  # Helligkeit im gedimmten Zustand (nach 60 s ohne Bedienung und im Zeitfenster)
+  - platform: template
+    id: cfg_dimm
+    name: "Helligkeit gedimmt"
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 1
+    max_value: 50
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 1
+    on_value:
+      - lambda: |-
+          if (id(disp) == 1) id(oled).set_contrast(x / 100.0f);
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 5}
+
 datetime:
   - platform: template
     id: urlaub_zeit
@@ -1150,6 +1195,27 @@ datetime:
     restore_value: true
     initial_value: "03:30:00"
     web_server: {sorting_group_id: grp_einst, sorting_weight: 22}
+
+  # Zeitfenster, in dem das Display ohne Bedienung gedimmt an bleibt (siehe Schalter „Display gedimmt an“)
+  - platform: template
+    id: disp_von
+    name: "Display an von"
+    type: time
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: "07:00:00"
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 5}
+
+  - platform: template
+    id: disp_bis
+    name: "Display an bis"
+    type: time
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: "22:00:00"
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 5}
 
 switch:
   - platform: template
@@ -1187,6 +1253,29 @@ switch:
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
     web_server: {sorting_group_id: grp_einst, sorting_weight: 21}
+
+  - platform: template
+    id: disp_dauer
+    name: "Display gedimmt an"
+    icon: mdi:monitor-shimmer
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - if:
+          condition:
+            not:
+              script.is_running: wake_display
+          then:
+            - script.execute: display_ruhe
+    on_turn_off:
+      - if:
+          condition:
+            not:
+              script.is_running: wake_display
+          then:
+            - script.execute: display_ruhe
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 5}
 
   - platform: template
     id: testmodus
