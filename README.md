@@ -35,7 +35,7 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 | Gehäuse und Motoraufsatz (3D-Druck) | ✅ geliefert und montiert; **Bedienteil-Gehäuse v0.4** (Taster und Sichtfenster korrigiert) liegt bereit und wird noch gedruckt |
 | Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
-| Firmware | ✅ Version 1.1.0: Referenzfahrt gegen den Anschlag ✱, Testmodus, Info-Menü, Update über die Weboberfläche |
+| Firmware | ✅ Version 1.1.1: Referenzfahrt gegen den Anschlag 7, Stufen 1–7, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche |
 | Zusammenbau | ✅ fertig |
 | Test der Hardware | ✅ alles funktioniert |
 
@@ -187,7 +187,7 @@ Alle Maße wurden am echten Ofen gemessen. **Für einen anderen Ofen müssen die
 | **SW1 RST, SW2 BOOT** | Neustart bzw. Flash-Modus (mit einer Büroklammer durch den Gehäusedeckel erreichbar). |
 | **LED1 STAT, LED2 PWR** | Status und Betriebsspannung. |
 
-Der Motorstrom ist auf etwa 0,7 A eingestellt (Widerstand R9 = 4,7 kΩ). Reicht die Kraft nicht, kann man R9 gegen 10 kΩ tauschen, das ergibt etwa 1,1 A.
+Ab Firmware 1.1.1 stellt die Firmware den Motorstrom über die UART-Verbindung ein (in der Weboberfläche in mA, Standard 1100 mA, höchstens 1400 mA). Der Widerstand R9 (4,7 kΩ, etwa 0,7 A) gilt nur noch, wenn der Treiber nicht per UART antwortet. Löten ist für mehr Kraft also nicht nötig.
 
 <details>
 <summary>Pinbelegung des ESP32 (für Fortgeschrittene)</summary>
@@ -306,11 +306,12 @@ Die Firmware ist mit **[ESPHome](https://esphome.io)** gebaut. ESPHome ist ein k
 Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 
 - `heizung.yaml`: die Hauptdatei (Pins, Motor, Sensoren, Display, Menü, Webseite)
-- `heizung_logik.h`: Wochenplan-Berechnung
+- `heizung_logik.h`: Wochenplan-Berechnung, Motorstrom und Stufenpositionen
 - `heizung_ui.js`: die eigene Weboberfläche
 
 **Was sie kann:**
 
+- **Stufen 1 bis 7.** ✱ (nur Zündflamme) fährt die Firmware ab Version 1.1.1 nicht mehr an.
 - **Wochenplan:** pro Wochentag bis zu 6 Wechsel, eingetragen als Text, z. B. `06:00=5 08:30=2 17:00=5 22:30=1` (Uhrzeit = Stufe).
 - **Manuell übersteuern** mit + / − am Bedienteil oder im Browser. Das gilt bis zum nächsten Eintrag im Plan.
 - **Boost:** für eine einstellbare Dauer auf eine einstellbare Stufe (im Browser auch „+30 Minuten“).
@@ -320,6 +321,8 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Versionsnummer:** steht in `heizung.yaml` unter `substitutions → version` und erscheint im Info-Menü und in der Weboberfläche unter Diagnose. Bei jeder Änderung hochzählen.
 - **Weboberfläche** mit Login, aufgeteilt in Bedienung, Wochenplan, Einstellungen und Diagnose. Sie zeigt auch Raumtemperatur, Luftfeuchte und (falls angeschlossen) die Ofentemperatur.
 - **Uhrzeit** kommt automatisch aus dem Internet (Zeitzone Europe/Zurich, in `heizung.yaml` änderbar).
+- **Motor:** Der Knopf dreht sich Richtung 1 schwerer als Richtung 7. Deshalb fährt der Motor Richtung 1 langsamer („Tempo runter“, Standard 150 Schritte/s) als Richtung 7 („Tempo hoch“, 300 Schritte/s) und arbeitet im SpreadCycle-Modus (mehr Kraft, leises Summen; abschaltbar). Strom und Tempo stehen unter **Einstellungen → Motor**.
+- **Referenzfahrt:** Ohne Endschalter fährt der Motor gegen den festen Anschlag 7, weiter als der ganze Drehbereich, und rutscht dort durch (kurzes Rattern, gewollt). Danach kennt er die Position. Sie läuft beim Start, auf Wunsch täglich zu einer festen Uhrzeit und über das Menü. Der Ofen steht dabei für einige Sekunden auf 7.
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
 
@@ -472,19 +475,19 @@ Die Bilder sind direkt aus den Druckdateien erzeugt. Farben: **gelb** = Gewindee
    Diese Datei wird nie ins Repository hochgeladen.
 3. Hauptplatine mit **12 V** versorgen und per **USB-C** mit dem PC verbinden.
 4. Im Ordner `firmware/` ausführen: `esphome run heizung.yaml`
-5. Danach im Browser `http://heizung.local` öffnen. Klappt das nicht, die IP-Adresse des Geräts „heizung“ in der Geräteliste des Routers nachsehen. Unter **Einstellungen → Mechanik** die Werte abgleichen. Alle Positionen zählen in Schritten ab dem Anschlag ✱ (etwa 6,9 Schritte pro Grad am Knopf). Startwerte: Position ✱ 20, Position Stufe 1 690, Schritte pro Stufe 220, maximale Position 2050, Referenz-Strom 50 %. Bleibt der Knopf bei der Referenzfahrt vor ✱ stehen, den Referenz-Strom in 10-%-Schritten erhöhen.
+5. Danach im Browser `http://heizung.local` öffnen. Klappt das nicht, die IP-Adresse des Geräts „heizung“ in der Geräteliste des Routers nachsehen. Unter **Einstellungen → Mechanik** die Werte abgleichen. Alle Positionen zählen in Schritten ab dem Anschlag 7 Richtung 1 (etwa 6,9 Schritte pro Grad am Knopf). Startwerte: Position Stufe 7 30, Schritte je Stufe 211, Grenze Richtung 1 1500. Erst Stufe 7 wählen und „Position Stufe 7“ nachstellen, bis die 7 auf der Marke steht, dann Stufe 1 wählen und „Schritte je Stufe“ nachstellen. Bleibt der Motor Richtung 1 hängen (Rattern), unter **Einstellungen → Motor** „Strom Fahren“ erhöhen oder „Tempo runter“ senken.
 6. Spätere Updates gehen über WLAN, ohne USB-Kabel: entweder mit `esphome run heizung.yaml` aus dem gleichen Netz, oder direkt im Browser in der Weboberfläche unter **Einstellungen → Firmware-Update**. Dort eine Datei im **OTA-Format** hochladen (im ESPHome Device Builder: „Install“ → „Manual download“ → „OTA format“, Datei `….ota.bin`). Das ist praktisch, wenn ESPHome nicht im selben Netz läuft wie die Heizung.
 
 **Ohne Python, mit dem ESPHome Device Builder von Home Assistant:** Die drei Dateien aus `firmware/` nach `/config/esphome/` kopieren und die Zeilen aus `secrets.example.yaml` unter „Secrets“ an die bestehende Datei anhängen (die Namen beginnen mit `heizung_` und kollidieren nicht mit anderen Geräten). Beim Gerät „Install“ → „Manual download“ → **„Factory format“** wählen. Die `.bin`-Datei dann am PC mit Chrome oder Edge auf [web.esphome.io](https://web.esphome.io) per USB aufspielen („Connect“ → „Install“).
 
-**Motortest ohne Aufsatz:** Unter **Einstellungen → Motortest** den Schalter **Testmodus** einschalten. Dann macht die Firmware keine Referenzfahrt, und Wochenplan und Stufen bewegen den Motor nicht. Die aktuelle Stellung gilt als Nullpunkt. Auf der Startseite erscheint eine Karte „Motortest“ mit −90°, −10°, +10° und +90° (Grad am Knopf; der Motor selbst dreht 1,55-mal so weit), einem Feld für die Position in Prozent der maximalen Position, „Stopp“ und „Nullpunkt hier“. Die Tasten PLUS und MINUS am Bedienteil fahren im Testmodus je 10°. Strom und Tempo lassen sich einstellen. Im Testmodus gibt es keine Begrenzung auf den Drehbereich, deshalb nur ohne Aufsatz oder vorsichtig benutzen. Beim Ausschalten startet die normale Referenzfahrt. Auch für den Test braucht die Platine 12 V, über USB allein dreht der Motor nicht.
+**Motortest ohne Aufsatz:** Unter **Einstellungen → Motortest** den Schalter **Testmodus** einschalten. Dann macht die Firmware keine Referenzfahrt, und Wochenplan und Stufen bewegen den Motor nicht. Die aktuelle Stellung gilt als Nullpunkt. Auf der Startseite erscheint eine Karte „Motortest“ mit −90°, −10°, +10° und +90° (Grad am Knopf; der Motor selbst dreht 1,55-mal so weit), einem Feld für die Position in Prozent von „Grenze Richtung 1“, „Stopp“ und „Nullpunkt hier“. Die Tasten PLUS und MINUS am Bedienteil fahren im Testmodus je 10°. Strom (in mA) und Tempo lassen sich einstellen. Im Testmodus gibt es keine Begrenzung auf den Drehbereich, deshalb nur ohne Aufsatz oder vorsichtig benutzen. Beim Ausschalten startet die normale Referenzfahrt. Auch für den Test braucht die Platine 12 V, über USB allein dreht der Motor nicht.
 
 ---
 
 ## Sicherheit
 
 - **Nichts am Gasventil verändern.** Der Aufsatz dreht ausschließlich den vorhandenen Knopf, so wie ein Mensch. Alle Sicherheitseinrichtungen des Ofens (Thermostat, Flammenüberwachung) bleiben unverändert.
-- Der Motor dreht nur zwischen **✱ und 7**. Er kann den Ofen weder zünden noch ganz ausschalten.
+- Der Motor dreht nur zwischen **1 und 7** (bei der Referenzfahrt bis an den Anschlag 7). Er kann den Ofen weder zünden noch ganz ausschalten.
 - Das Bedienteil hängt am Gitter vor dem Ofen und wird warm. Deshalb **ASA statt PLA**.
 - Kabel nicht über heiße Flächen führen und nicht einklemmen.
 - Wer unsicher ist: den Ofen vorher von einer Fachperson prüfen lassen.
@@ -494,13 +497,14 @@ Die Bilder sind direkt aus den Druckdateien erzeugt. Farben: **gelb** = Gewindee
 
 ## Offene Punkte
 
-Die Hardware ist vollständig: Alle Teile sind geliefert, zusammengebaut und funktionieren (30. November 2026). Erledigt sind damit auch der erste Aufbau und der Hardware-Test. Umgesetzt sind außerdem die Übersetzung 34 : 22 als Startwerte, die Referenzfahrt ohne Endschalter (mit wenig Strom gegen den Anschlag ✱) und der stromlose Motor im Stillstand.
+Die Hardware ist vollständig: Alle Teile sind geliefert, zusammengebaut und funktionieren (30. November 2026). Erledigt sind damit auch der erste Aufbau und der Hardware-Test. Umgesetzt sind außerdem die Übersetzung 34 : 22 als Startwerte, die Referenzfahrt ohne Endschalter (ab Firmware 1.1.1 gegen den Anschlag 7, weil der Knopf Richtung 1 schwergängig ist) und der stromlose Motor im Stillstand.
 
 Noch offen:
 
 - **Bedienteil-Gehäuse v0.4 drucken:** zuerst den Display-Testrahmen drucken und prüfen, ob das Sichtfenster genau passt, dann Schale und Rückdeckel drucken.
 - **Firmware: Stufen immer aus derselben Richtung anfahren**, weil Kappe und Zahnräder etwas Spiel haben.
-- **Feinabgleich im Alltag:** Positionen für ✱, Stufe 1 und die Schritte pro Stufe an den Markierungen nachstellen, falls eine Stufe nicht genau getroffen wird.
+- **Firmware 1.1.1 am Ofen testen:** Kommt der Motor mit dem höheren Strom sicher von 3 nach 1?
+- **Feinabgleich im Alltag:** Position Stufe 7 und die Schritte je Stufe an den Markierungen nachstellen, falls eine Stufe nicht genau getroffen wird.
 
 ---
 

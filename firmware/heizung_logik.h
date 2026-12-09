@@ -14,11 +14,12 @@
 namespace hz {
 
 static const int MAX_WECHSEL = 6;
+static const int STUFE_MIN = 1;   // ab 1.1.1: kleinste Stufe 1, ✱ wird nicht mehr angefahren
 static const char *const WT[7] = {"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"};
 
 struct Wechsel {
   int16_t minute;  // Minuten seit Mitternacht
-  int8_t stufe;    // 0 (= Stern) … 7
+  int8_t stufe;    // 1 … 7
 };
 struct Tag {
   Wechsel w[MAX_WECHSEL];
@@ -41,6 +42,7 @@ inline void parse_tag(int tag, const std::string &s) {
     int h = -1, m = -1, l = -1, used = 0;
     if (sscanf(p, "%d:%d=%d%n", &h, &m, &l, &used) == 3 && h >= 0 && h <= 23 && m >= 0 && m <= 59 && l >= 0 &&
         l <= 7) {
+      if (l < STUFE_MIN) l = STUFE_MIN;   // ab 1.1.1 gibt es kein ✱ mehr: alte Einträge "=0" gelten als 1
       int16_t minute = (int16_t) (h * 60 + m);
       bool doppelt = false;
       for (int i = 0; i < t.n; i++)
@@ -161,9 +163,49 @@ static const uint8_t TMC_ADR = 0;
 static const uint8_t TMC_GCONF = 0x00;
 static const uint8_t TMC_IFCNT = 0x02;        // zählt erfolgreiche Schreibzugriffe (8 Bit)
 static const uint8_t TMC_IHOLD_IRUN = 0x10;
-// GCONF: I_scale_analog = 1 (VREF bleibt Massstab), pdn_disable = 1 (UART statt PDN),
-// mstep_reg_select = 0 (Mikroschritt weiter über MS1/MS2 = 1/8), multistep_filt = 1, StealthChop.
-static const uint32_t TMC_GCONF_WERT = 0x00000141;
+// GCONF ab 1.1.1:
+//   Bit 0 I_scale_analog = 0 -> Strom aus interner Referenz, VREF/R9 wird ignoriert.
+//         Damit ist der Strom nur noch per UART eingestellt (bis ca. 1,64 A eff.).
+//         Antwortet der Treiber nicht, bleibt er beim Einschaltwert (VREF, ca. 0,7 A).
+//   Bit 2 en_SpreadCycle = 1 -> SpreadCycle (mehr Kraft, leises Summen), 0 -> StealthChop.
+//   Bit 6 pdn_disable = 1 (UART statt PDN), Bit 7 mstep_reg_select = 0 (1/8 über MS1/MS2),
+//   Bit 8 multistep_filt = 1.
+inline uint32_t tmc_gconf(bool spreadcycle) { return 0x00000140u | (spreadcycle ? 0x4u : 0u); }
+
+// Sense-Widerstände R10/R11 = 0,12 Ohm (+ 0,02 Ohm intern), vsense = 0 (Vfs = 0,325 V):
+// I_eff = (CS + 1) / 32 * 0,325 V / 0,14 Ohm / Wurzel 2  ->  CS = 31 ergibt ca. 1641 mA.
+static const int TMC_MA_MAX = 1641;
+static const int TMC_MA_GRENZE = 1400;   // mehr lassen wir nicht zu (Treiber ohne Kühlkörper)
+
+inline int tmc_cs_aus_ma(int ma) {
+  if (ma > TMC_MA_GRENZE) ma = TMC_MA_GRENZE;
+  int cs = (ma * 32 + TMC_MA_MAX / 2) / TMC_MA_MAX - 1;
+  if (cs < 0) cs = 0;
+  if (cs > 31) cs = 31;
+  return cs;
+}
+inline int tmc_ma_aus_cs(int cs) { return (cs + 1) * TMC_MA_MAX / 32; }
+
+// Strom in mA -> Registerwert IHOLD_IRUN (IHOLD = halber Fahrstrom, IHOLDDELAY = 4).
+// Im Stillstand ist der Treiber ohnehin über ENN abgeschaltet.
+inline uint32_t tmc_ihold_irun_ma(int ma) {
+  const int irun = tmc_cs_aus_ma(ma);
+  const int ihold = irun / 2;
+  return (uint32_t) ihold | ((uint32_t) irun << 8) | (4u << 16);
+}
+
+// ---------------------------------------------------------------------
+// Mechanik ab 1.1.1: Nullpunkt = Anschlag 7, gezählt in Schritten Richtung 1.
+// Stufe 7 liegt pos7 Schritte vor dem Anschlag, jede Stufe darunter je_stufe weiter.
+// ---------------------------------------------------------------------
+inline int schritte_fuer_stufe(int stufe, int pos7, int je_stufe, int grenze) {
+  if (stufe < STUFE_MIN) stufe = STUFE_MIN;
+  if (stufe > 7) stufe = 7;
+  int t = pos7 + (7 - stufe) * je_stufe;
+  if (t > grenze) t = grenze;
+  if (t < 0) t = 0;
+  return t;
+}
 
 // CRC8 nach Datenblatt (Polynom x^8 + x^2 + x + 1, Bits LSB zuerst)
 inline uint8_t tmc_crc(const uint8_t *d, int n) {
@@ -205,18 +247,6 @@ inline bool tmc_antwort(const uint8_t in[8], uint8_t reg, uint32_t &wert) {
   if (tmc_crc(in, 7) != in[7]) return false;
   wert = ((uint32_t) in[3] << 24) | ((uint32_t) in[4] << 16) | ((uint32_t) in[5] << 8) | in[6];
   return true;
-}
-
-// Strom in % (des mit VREF/R9 eingestellten Maximums, ca. 0,7 A) -> Registerwert IHOLD_IRUN.
-// IRUN = Strom beim Fahren (0…31, Strom = (IRUN+1)/32), IHOLD = halber Fahrstrom, IHOLDDELAY = 4.
-inline uint32_t tmc_ihold_irun(int prozent) {
-  if (prozent < 5) prozent = 5;
-  if (prozent > 100) prozent = 100;
-  int irun = (prozent * 32 + 50) / 100 - 1;
-  if (irun < 0) irun = 0;
-  if (irun > 31) irun = 31;
-  const int ihold = irun / 2;
-  return (uint32_t) ihold | ((uint32_t) irun << 8) | (4u << 16);
 }
 
 // ---------------------------------------------------------------------

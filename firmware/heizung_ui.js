@@ -50,7 +50,7 @@
     const out = [];
     (txt || '').split(/[\s,;]+/).forEach((e) => {
       const m = /^(\d{1,2}):(\d{2})=(\d)$/.exec(e);
-      if (m && +m[1] < 24 && +m[2] < 60 && +m[3] <= 7) out.push({ min: +m[1] * 60 + +m[2], l: +m[3] });
+      if (m && +m[1] < 24 && +m[2] < 60 && +m[3] <= 7) out.push({ min: +m[1] * 60 + +m[2], l: Math.max(1, +m[3]) });   // ab 1.1.1 kein ✱ mehr
     });
     return out.sort((a, b) => a.min - b.min).slice(0, 6);
   }
@@ -99,8 +99,8 @@
     h += '<div class="k">' + oled() + '</div>';
 
     if (st.tm) {
-      const w = Math.round(num('sensor/Knopfwinkel', 0)), pos = num('sensor/Motorposition', 0);
-      h += '<div class="k"><div class="kt or">Motortest<span>' + w + '° am Knopf · ' + pos + ' Schritte</span></div>' +
+      const w = Math.round(num('sensor/Knopfwinkel', 0));
+      h += '<div class="k"><div class="kt or">Motortest<span>' + w + '° am Knopf (+ = wärmer)</span></div>' +
         '<div class="zl"><button data-a="btn" data-v="Test minus 90">−90°</button><button data-a="btn" data-v="Test minus 10">−10°</button>' +
         '<button data-a="btn" data-v="Test plus 10">+10°</button><button data-a="btn" data-v="Test plus 90">+90°</button></div>' +
         '<div class="ez"><span>Position (% von max.)</span><input type="number" inputmode="decimal" data-n="Test Position" min="0" max="100" step="1" value="' + num('number/Test Position', 0) + '"></div>' +
@@ -125,8 +125,8 @@
     else if (st.ue) hinweis = 'Urlaubsstufe';
     else if (st.zp && st.nt) hinweis = 'gilt bis ' + (st.nd ? st.nd + ' ' : '') + st.nt;
     h += '<div class="k"><div class="kt">Stufe<span>' + hinweis + '</span></div><div class="stufen">';
-    for (let i = 0; i <= 7; i++) h += '<button data-a="stufe" data-v="' + i + '"' + (i === s ? ' class="an" style="background:' + farbe(i) + '"' : '') + '>' + stufeTxt(i) + '</button>';
-    h += '</div><p class="kl">✱ = nur Zündflamme</p></div>';
+    for (let i = 1; i <= 7; i++) h += '<button data-a="stufe" data-v="' + i + '"' + (i === s ? ' class="an" style="background:' + farbe(i) + '"' : '') + '>' + stufeTxt(i) + '</button>';
+    h += '</div></div>';
 
     h += '<div class="k"><div class="kt">Betrieb' + (st.ue ? '<span>pausiert bis ' + datum(st.ue).slice(3) + '</span>' : '') + '</div><div class="seg">' +
       '<button data-a="zp" data-v="1"' + (st.zp ? ' class="an"' : '') + '>' + (st.zp ? '✓ ' : '') + 'Wochenplan</button>' +
@@ -168,32 +168,37 @@
   const EINST = [
     ['Boost & Urlaub'],
     ['Boost – Stufe', 'number', 'Boost Stufe', 1, 7, 1],
-    ['Urlaub – Stufe', 'number', 'Urlaub Stufe', 0, 7, 1],
+    ['Urlaub – Stufe', 'number', 'Urlaub Stufe', 1, 7, 1],
     ['Urlaub – heizen ab', 'time', 'Urlaub Heizen ab'],
     ['Anzeige'],
     ['Display-Helligkeit (%)', 'number', 'Helligkeit', 10, 100, 10],
     ['Temperatur-Korrektur (°C)', 'number', 'Temperatur Korrektur', -15, 5, 0.5],
     ['Brenner-Schwelle (°C)', 'number', 'Brenner Schwelle', 25, 80, 1],
-    ['Mechanik (Schritte ab Anschlag ✱)'],
-    ['Position ✱', 'number', 'Position Stern', 0, 1000, 1],
-    ['Position Stufe 1', 'number', 'Position Stufe 1', 0, 3000, 1],
-    ['Schritte pro Stufe (1 → 7)', 'number', 'Schritte pro Stufe', 10, 1000, 1],
-    ['Maximale Position', 'number', 'Maximale Position', 100, 4000, 10],
+    ['Mechanik (Schritte ab Anschlag 7)'],
+    ['Position Stufe 7', 'number', 'Position Stufe 7', 0, 1000, 1],
+    ['Schritte je Stufe (7 → 1)', 'number', 'Schritte je Stufe', 10, 1000, 1],
+    ['Grenze Richtung 1', 'number', 'Grenze Richtung 1', 100, 2500, 10],
     ['Richtung umkehren', 'switch', 'Richtung umkehren'],
-    ['Referenzfahrt – Strom (%)', 'number', 'Referenz Strom', 20, 100, 5],
+    ['Motor'],
+    ['Tempo Richtung 7 (Schritte/s)', 'number', 'Tempo hoch', 50, 800, 10],
+    ['Tempo Richtung 1 (Schritte/s)', 'number', 'Tempo runter', 50, 800, 10],
+    ['Strom beim Fahren (mA)', 'number', 'Strom Fahren', 300, 1400, 50],
+    ['SpreadCycle (mehr Kraft, summt)', 'switch', 'SpreadCycle'],
+    ['Referenzfahrt (gegen Anschlag 7)'],
+    ['Strom Referenzfahrt (mA)', 'number', 'Strom Referenz', 300, 1400, 50],
     ['Tägliche Referenzfahrt', 'switch', 'Referenz taeglich'],
     ['Referenzfahrt um', 'time', 'Referenz Uhrzeit'],
     ['Referenzfahrt jetzt', 'button', 'Referenzfahrt', 'Starten'],
     ['Motortest (ohne Aufsatz)'],
     ['Testmodus', 'switch', 'Testmodus'],
-    ['Test-Strom (%)', 'number', 'Test Strom', 20, 100, 5],
+    ['Test-Strom (mA)', 'number', 'Strom Test', 300, 1400, 50],
     ['Test-Tempo (Schritte/s)', 'number', 'Test Tempo', 50, 1500, 50],
     ['Diagnose'],
     ['Luftfeuchte', 'info', 'sensor/Luftfeuchte'],
     ['Ofentemperatur', 'info', 'sensor/Ofentemperatur'],
     ['Brenner', 'info', 'binary_sensor/Brenner'],
     ['Motortreiber (UART)', 'info', 'binary_sensor/Treiber UART'],
-    ['Motorposition', 'info', 'sensor/Motorposition'],
+    ['Motorposition (Schritte ab Anschlag 7)', 'info', 'sensor/Motorposition'],
     ['WLAN', 'info', 'text_sensor/WLAN Name'],
     ['WLAN-Signal', 'info', 'sensor/WLAN Signal'],
     ['IP-Adresse', 'info', 'text_sensor/IP'],
@@ -310,12 +315,12 @@
       case 'urlaub': {
         const n = new Date(), t = st.ue ? Math.max(1, num('number/Urlaub Tage', 7)) : 7;
         const z = new Date(); z.setDate(z.getDate() + t);
-        dlg = { typ: 'urlaub', tage: t, jahr: z.getFullYear(), monat: z.getMonth(), stufe: num('number/Urlaub Stufe', 1), zeit: String(val('time/Urlaub Heizen ab', '12:00')).slice(0, 5) };
+        dlg = { typ: 'urlaub', tage: t, jahr: z.getFullYear(), monat: z.getMonth(), stufe: Math.max(1, num('number/Urlaub Stufe', 1)), zeit: String(val('time/Urlaub Heizen ab', '12:00')).slice(0, 5) };
         void n; zeichneDlg(); break;
       }
       case 'zu': dlg = null; zeichneDlg(); break;
       // Tag bearbeiten
-      case 'wl': { dlgLesen(); const [i, r] = v.split(',').map(Number); dlg.arr[i].l = Math.min(7, Math.max(0, dlg.arr[i].l + r)); zeichneDlg(); break; }
+      case 'wl': { dlgLesen(); const [i, r] = v.split(',').map(Number); dlg.arr[i].l = Math.min(7, Math.max(1, dlg.arr[i].l + r)); zeichneDlg(); break; }
       case 'wd': dlgLesen(); dlg.arr.splice(+v, 1); zeichneDlg(); break;
       case 'wn': { dlgLesen(); const l = dlg.arr.length ? dlg.arr[dlg.arr.length - 1] : { min: 5 * 60, l: 3 }; dlg.arr.push({ min: Math.min(1439, l.min + 60), l: l.l }); zeichneDlg(); break; }
       case 'wk': dlgLesen(); dlg.kopie.has(+v) ? dlg.kopie.delete(+v) : dlg.kopie.add(+v); zeichneDlg(); break;
@@ -333,7 +338,7 @@
       // Urlaub
       case 'um': { dlgLesen(); const d = new Date(dlg.jahr, dlg.monat + +v, 1); dlg.jahr = d.getFullYear(); dlg.monat = d.getMonth(); zeichneDlg(); break; }
       case 'ud': dlgLesen(); dlg.tage = +v; zeichneDlg(); break;
-      case 'us': dlgLesen(); dlg.stufe = Math.min(7, Math.max(0, dlg.stufe + +v)); zeichneDlg(); break;
+      case 'us': dlgLesen(); dlg.stufe = Math.min(7, Math.max(1, dlg.stufe + +v)); zeichneDlg(); break;
       case 'ustart': {
         dlgLesen();
         const d = dlg; dlg = null; zeichneDlg();
@@ -388,7 +393,7 @@
   .rot{background:#3a1c1c;border-color:#d9534f;color:#ff8f8a;font-weight:600}.bo{background:#3a2416;border-color:var(--or);color:var(--or);font-weight:600}
   .pr{background:var(--akz);border-color:var(--akz);color:#06131c;font-weight:600}.bl{background:transparent;border-color:var(--akz);color:var(--akz)}
   .voll{display:block;width:100%;margin-top:12px;padding:13px}
-  .stufen{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}.stufen button{padding:12px 0;font-size:18px}
+  .stufen{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.stufen button{padding:12px 0;font-size:18px}
   .stufen .an{border:2px solid var(--or);color:#111;font-weight:700}
   .seg{display:flex;background:var(--feld);border:1px solid var(--rand);border-radius:22px;padding:2px}
   .seg button{flex:1;border:1px solid transparent;background:none;border-radius:20px;padding:9px}.seg .an{background:#173246;border-color:var(--akz);color:var(--akz);font-weight:600}

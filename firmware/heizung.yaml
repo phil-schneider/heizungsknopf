@@ -3,9 +3,11 @@
 #  Hauptplatine: ESP32-C3-WROOM-02-N4 + TMC2209 (STEP/DIR, Strom per UART)
 #  Bedienteil:   2,42"-OLED SSD1309 (I2C 0x3C), Tasten PLUS/MINUS, SHT40 (0x44)
 #  Sensoren:     DS18B20 am Warmluftaustritt
-#  Referenz:     ohne Endschalter – der Motor fährt mit reduziertem Strom gegen
-#                den festen Anschlag ✱ des Knopfs (Motoraufsatz v0.3).
+#  Referenz:     ohne Endschalter – der Motor fährt gegen den festen Anschlag 7
+#                des Knopfs (ab 1.1.1; vorher ✱). Richtung 7 braucht wenig Kraft.
 #                Der Stecker ENDSTOP (J4, GPIO5) bleibt frei.
+#  Motorstrom:   ab 1.1.1 nur per UART (interne Referenz des TMC2209, R9 egal),
+#                in mA einstellbar; SpreadCycle oder StealthChop per Schalter.
 #  Eigenständig, ohne Home Assistant. Weboberfläche: heizung_ui.js
 #
 #  Menü (beide Tasten): Zeitplan, Boost, Urlaub, Referenzfahrt, Info, Exit.
@@ -14,9 +16,10 @@
 #
 #  Dateien im selben Ordner:  heizung.yaml · heizung_logik.h · heizung_ui.js · secrets.yaml
 #
-#  Stufe 0 = ✱ (nur Zündflamme), 1 … 7 = Heizstufen.
-#  Die Mechanik-Werte (Positionen, Schritte pro Stufe, Maximum, Richtung, Referenz-Strom)
-#  werden im Web unter „Einstellungen“ eingetragen – kein Neu-Flashen nötig.
+#  Stufen 1 … 7 (ab 1.1.1 ohne ✱; alte Planeinträge „=0“ gelten als 1).
+#  Die Mechanik-Werte (Position Stufe 7, Schritte je Stufe, Grenze, Richtung, Tempo,
+#  Ströme) werden im Web unter „Einstellungen“ eingetragen – kein Neu-Flashen nötig.
+#  Positionen in Schritten ab Anschlag 7, gezählt Richtung 1.
 #  Startwerte für Motoraufsatz v0.3: 1/8-Mikroschritt, Zahnräder 34/22
 #  -> ca. 6,9 Schritte pro Grad am Knopf.
 #
@@ -29,11 +32,11 @@
 
 substitutions:
   name: heizung
-  version: "1.1.0"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.1.1"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
-  speed: "300"            # Schritte/s im Normalbetrieb
-  homing_speed: "150"     # Schritte/s bei der Referenzfahrt
-  homing_extra: "300"     # so viele Schritte fährt die Referenzfahrt über „Maximale Position“ hinaus
+  speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
+  homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
+  homing_weg: "2350"      # so weit fährt die Referenzfahrt Richtung 7 (ganzer Drehbereich ✱ → 7 ≈ 2030 + Reserve)
   schritte_pro_grad: "6.89"   # am Knopf: 1600 Schritte/Motorumdrehung × 34/22 ÷ 360°
 
 esphome:
@@ -145,11 +148,11 @@ globals:
   - id: basis                 # Stufe aus Plan / Hand / Urlaub (ohne Boost)
     type: int
     restore_value: true
-    initial_value: "0"
+    initial_value: "1"
   - id: stufe                 # tatsächlich angefahrene Stufe
     type: int
     restore_value: true
-    initial_value: "0"
+    initial_value: "1"
   - id: manuell               # von Hand übersteuert bis zum nächsten Wechsel
     type: bool
     restore_value: true
@@ -262,10 +265,14 @@ sensor:
 
   - platform: template
     name: "Motorposition"
+    unit_of_measurement: "Schritte"
     accuracy_decimals: 0
     entity_category: diagnostic
     update_interval: 5s
-    lambda: return id(knob).current_position;
+    lambda: |-
+      // ab 1.1.1: Schritte ab Anschlag 7, Richtung 1 positiv (im Testmodus ab Test-Nullpunkt)
+      const int sg = id(richtung_inv).state ? -1 : 1;
+      return -sg * id(knob).current_position;
     web_server: {sorting_group_id: grp_diag, sorting_weight: 4}
 
   - platform: template
@@ -472,7 +479,7 @@ script:
             }
           }
           int neu = (id(boost_ende) != 0) ? (int) id(cfg_boost_stufe).state : id(basis);
-          if (neu < 0) neu = 0;
+          if (neu < hz::STUFE_MIN) neu = hz::STUFE_MIN;
           if (neu > 7) neu = 7;
           const bool geaendert = (neu != id(stufe));
           id(stufe) = neu;
@@ -481,21 +488,23 @@ script:
           id(motor_fahren).execute();
           id(status_senden).execute();
 
-  # Zielposition: ✱ liegt knapp neben dem Anschlag, von ✱ bis 1 ist der Weg länger
-  # (ca. 100°) als zwischen den Ziffern (ca. 32°).
+  # Zielposition ab 1.1.1: Schritte ab Anschlag 7 Richtung 1.
+  # Motorkoordinate: 0 = Anschlag 7, Richtung 1 = -sg (sg = +1 heisst „wärmer“).
+  # Richtung 1 ist schwergängig (vor allem 3 → 1): dort mit „Tempo runter“ fahren.
   - id: motor_fahren
     then:
       - lambda: |-
           if (id(testmodus).state) return;          // im Testmodus nur von Hand
           if (!id(homed) || id(homing_laeuft)) return;
           const int sg = id(richtung_inv).state ? -1 : 1;
-          int t;
-          if (id(stufe) <= 0) t = (int) id(cfg_stern).state;
-          else t = (int) id(cfg_eins).state + (id(stufe) - 1) * (int) id(cfg_schritte).state;
-          const int mx = (int) id(cfg_max).state;
-          if (t > mx) t = mx;
-          if (t < 0) t = 0;
-          id(knob).set_target(sg * t);
+          const int t = hz::schritte_fuer_stufe(id(stufe), (int) id(cfg_p7).state,
+                                                (int) id(cfg_schritte).state, (int) id(cfg_max).state);
+          const int ziel = -sg * t;
+          const int jetzt = -sg * id(knob).current_position;          // Schritte ab Anschlag 7
+          if (t == jetzt && id(knob).has_reached_target()) return;
+          const bool runter = t > jetzt;                               // Richtung 1 = schwer
+          id(knob).set_max_speed(runter ? id(cfg_tempo_runter).state : id(cfg_tempo_hoch).state);
+          id(knob).set_target(ziel);
 
   # Stufe von Hand (Tasten oder Web)
   - id: manuell_setzen
@@ -504,7 +513,7 @@ script:
     then:
       - lambda: |-
           int s = neue_stufe;
-          if (s < 0) s = 0;
+          if (s < hz::STUFE_MIN) s = hz::STUFE_MIN;
           if (s > 7) s = 7;
           id(boost_ende) = 0;                       // Handeingriff beendet den Boost
           id(basis) = s;
@@ -574,12 +583,13 @@ script:
                    id(homing_fehler) ? 1 : 0, id(tmc_status), id(testmodus).state ? 1 : 0, nd, nt, ns);
           id(status_ts).publish_state(b);
 
-  # Motorstrom über UART einstellen, in % des mit R9 eingestellten Maximums (ca. 0,7 A).
-  # Schreibt GCONF jedes Mal mit (falls der Treiber neu gestartet ist) und prüft über
-  # den Schreibzähler IFCNT, ob der Treiber die Befehle angenommen hat.
+  # Motorstrom über UART einstellen, in mA (interne Referenz, R9 spielt keine Rolle mehr).
+  # Schreibt GCONF jedes Mal mit (falls der Treiber neu gestartet ist, z. B. nach 12-V-Ausfall)
+  # und prüft über den Schreibzähler IFCNT, ob der Treiber die Befehle angenommen hat.
   - id: tmc_strom
+    mode: queued
     parameters:
-      prozent: int
+      ma: int
     then:
       - lambda: |-
           auto *u = id(tmc_uart);
@@ -609,17 +619,20 @@ script:
           };
           uint32_t vor = 0, nach = 0;
           const bool ok1 = lese(hz::TMC_IFCNT, vor);
-          schreibe(hz::TMC_GCONF, hz::TMC_GCONF_WERT);
-          schreibe(hz::TMC_IHOLD_IRUN, hz::tmc_ihold_irun(prozent));
+          schreibe(hz::TMC_GCONF, hz::tmc_gconf(id(spread_sw).state));
+          schreibe(hz::TMC_IHOLD_IRUN, hz::tmc_ihold_irun_ma(ma));
           const bool ok2 = lese(hz::TMC_IFCNT, nach);
           const bool ok = ok1 && ok2 && ((nach - vor) & 0xFF) == 2;
           id(tmc_status) = ok ? 1 : 0;
-          if (ok) ESP_LOGI("tmc", "Motorstrom %d %%", prozent);
-          else ESP_LOGW("tmc", "Treiber antwortet nicht über UART (12 V da?), Strom unverändert");
+          if (ok) ESP_LOGI("tmc", "Motorstrom %d mA (eingestellt %d mA), %s", hz::tmc_ma_aus_cs(hz::tmc_cs_aus_ma(ma)), ma,
+                           id(spread_sw).state ? "SpreadCycle" : "StealthChop");
+          else ESP_LOGW("tmc", "Treiber antwortet nicht über UART (12 V da?), Strom bleibt bei ca. 0,7 A (VREF)");
 
-  # Referenzfahrt ohne Endschalter: mit reduziertem Strom Richtung ✱ fahren, und zwar
-  # weiter als der ganze Drehbereich. Am Anschlag ✱ bleibt der Knopf stehen und der Motor
-  # rutscht ein paar Schritte durch. Danach gilt: Position 0 = Anschlag ✱.
+  # Referenzfahrt ohne Endschalter (ab 1.1.1 gegen Anschlag 7): Richtung 7 fahren, und zwar
+  # weiter als der ganze Drehbereich. Richtung 7 ist die leichte Richtung, die schwere Stelle
+  # zwischen 3 und 1 liegt nicht im Weg. Am Anschlag 7 bleibt der Knopf stehen und der Motor
+  # rutscht durch (Rattern, gewollt). Danach gilt: Position 0 = Anschlag 7.
+  # Der Ofen steht dabei kurz auf 7.
   - id: homing
     mode: single
     then:
@@ -641,13 +654,13 @@ script:
           id(status_senden).execute();
       - script.execute:
           id: tmc_strom
-          prozent: !lambda "return (int) id(cfg_ref_strom).state;"
+          ma: !lambda "return (int) id(cfg_ref_strom).state;"
       - script.wait: tmc_strom
       - lambda: |-
           const int sg = id(richtung_inv).state ? -1 : 1;
           id(knob).set_max_speed(${homing_speed});
           id(knob).report_position(0);
-          id(knob).set_target(-sg * ((int) id(cfg_max).state + ${homing_extra}));
+          id(knob).set_target(sg * ${homing_weg});
       - wait_until:
           condition:
             lambda: return id(knob).has_reached_target();
@@ -665,7 +678,7 @@ script:
           id(ref_letzte) = jetzt.is_valid() ? (uint32_t) jetzt.timestamp : 1;   // 1 = gelaufen, Uhrzeit unbekannt
       - script.execute:
           id: tmc_strom
-          prozent: 100
+          ma: !lambda "return (int) id(cfg_strom).state;"
       - script.wait: tmc_strom
       - lambda: |-
           if (id(homed)) {
@@ -674,7 +687,7 @@ script:
             ESP_LOGE("motor", "Referenzfahrt fehlgeschlagen");
             id(zeige_hinweis).execute("Referenzfahrt", "fehlgeschlagen");
           }
-          if (id(tmc_status) != 1) id(zeige_hinweis).execute("Treiber-UART?", "Strom nicht reduziert");
+          if (id(tmc_status) != 1) id(zeige_hinweis).execute("Treiber-UART?", "Strom nur 0,7 A");
           id(status_senden).execute();
 
   # ---------- Testmodus: Motor ohne Aufsatz von Hand fahren ----------
@@ -692,7 +705,7 @@ script:
           id(test_pos).publish_state(0);
       - script.execute:
           id: tmc_strom
-          prozent: !lambda "return (int) id(cfg_test_strom).state;"
+          ma: !lambda "return (int) id(cfg_test_strom).state;"
       - script.wait: tmc_strom
       - lambda: |-
           if (id(tmc_status) != 1) id(zeige_hinweis).execute("Treiber-UART?", "Strom nicht gesetzt");
@@ -711,7 +724,7 @@ script:
           id(knob).set_target(id(knob).target_position + sg * schritte);
           id(status_senden).execute();
 
-  # Testmodus beenden: normales Tempo, dann Referenzfahrt (setzt den Strom wieder auf 100 %)
+  # Testmodus beenden: normales Tempo, dann Referenzfahrt (setzt danach den Fahrstrom)
   - id: test_ende
     then:
       - lambda: |-
@@ -839,7 +852,7 @@ number:
     id: stufe_num
     name: "Stufe"
     icon: mdi:fire
-    min_value: 0
+    min_value: 1
     max_value: 7
     step: 1
     set_action:
@@ -894,7 +907,7 @@ number:
   - platform: template
     id: cfg_urlaub_stufe
     name: "Urlaub Stufe"
-    min_value: 0
+    min_value: 1
     max_value: 7
     step: 1
     optimistic: true
@@ -904,10 +917,11 @@ number:
       - script.execute: neu_berechnen
     web_server: {sorting_group_id: grp_einst, sorting_weight: 3}
 
-  # Mechanik. Positionen in Schritten ab dem Anschlag ✱ (= 0).
+  # Mechanik ab 1.1.1. Positionen in Schritten ab dem Anschlag 7 (= 0), gezählt Richtung 1.
+  # Neue Namen, damit keine alten Werte (Zählung ab ✱, Strom in %) übernommen werden.
   - platform: template
-    id: cfg_stern
-    name: "Position Stern"
+    id: cfg_p7
+    name: "Position Stufe 7"
     entity_category: config
     mode: box
     min_value: 0
@@ -915,29 +929,14 @@ number:
     step: 1
     optimistic: true
     restore_value: true
-    initial_value: 20           # ca. 3° neben dem Anschlag, damit der Motor nicht drückt
+    initial_value: 30           # Ziffer 7 liegt ca. 4° vor dem Anschlag (Anschlag ✱ → 7 ≈ 295°, Symbol ✱ → Ziffer 7 = 289°)
     on_value:
       - script.execute: motor_fahren
     web_server: {sorting_group_id: grp_einst, sorting_weight: 10}
 
   - platform: template
-    id: cfg_eins
-    name: "Position Stufe 1"
-    entity_category: config
-    mode: box
-    min_value: 0
-    max_value: 3000
-    step: 1
-    optimistic: true
-    restore_value: true
-    initial_value: 690          # ✱ → 1 ca. 100° am Knopf
-    on_value:
-      - script.execute: motor_fahren
-    web_server: {sorting_group_id: grp_einst, sorting_weight: 11}
-
-  - platform: template
     id: cfg_schritte
-    name: "Schritte pro Stufe"
+    name: "Schritte je Stufe"
     entity_category: config
     mode: box
     min_value: 10
@@ -945,42 +944,93 @@ number:
     step: 1
     optimistic: true
     restore_value: true
-    initial_value: 220          # ca. 32° pro Stufe (1 → 2 … 6 → 7)
+    initial_value: 211          # 30,8° pro Stufe (Skalenmessung 09.12.) × 6,87 Schritte/°
+    on_value:
+      - script.execute: motor_fahren
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 11}
+
+  - platform: template
+    id: cfg_max
+    name: "Grenze Richtung 1"
+    entity_category: config
+    mode: box
+    min_value: 100
+    max_value: 2500
+    step: 10
+    optimistic: true
+    restore_value: true
+    initial_value: 1500         # Stufe 1 liegt bei ca. 30 + 6 × 211 = 1296; weiter fährt der Motor nie (✱ bei ca. 2030)
     on_value:
       - script.execute: motor_fahren
     web_server: {sorting_group_id: grp_einst, sorting_weight: 12}
 
   - platform: template
-    id: cfg_max
-    name: "Maximale Position"
+    id: cfg_tempo_hoch
+    name: "Tempo hoch"
     entity_category: config
+    unit_of_measurement: "Schritte/s"
     mode: box
-    min_value: 100
-    max_value: 4000
+    min_value: 50
+    max_value: 800
     step: 10
     optimistic: true
     restore_value: true
-    initial_value: 2050         # knapp hinter Stufe 7 (✱ → 7 ca. 295°). Bestimmt auch den Weg der Referenzfahrt.
-    on_value:
-      - script.execute: motor_fahren
+    initial_value: 300          # Richtung 7, leichtgängig
     web_server: {sorting_group_id: grp_einst, sorting_weight: 13}
 
   - platform: template
-    id: cfg_ref_strom
-    name: "Referenz Strom"
+    id: cfg_tempo_runter
+    name: "Tempo runter"
     entity_category: config
-    unit_of_measurement: "%"
+    unit_of_measurement: "Schritte/s"
     mode: box
-    min_value: 20
-    max_value: 100
-    step: 5
+    min_value: 50
+    max_value: 800
+    step: 10
     optimistic: true
     restore_value: true
-    initial_value: 50           # so wenig wie möglich, aber genug, um den Knopf sicher bis ✱ zu drehen
+    initial_value: 150          # Richtung 1, schwergängig: langsam = mehr Kraft
     web_server: {sorting_group_id: grp_einst, sorting_weight: 14}
 
+  # Motorstrom in mA (effektiv), per UART. Höchstens 1400 mA (Motor 1,7 A, Treiber ohne Kühlkörper).
+  - platform: template
+    id: cfg_strom
+    name: "Strom Fahren"
+    entity_category: config
+    unit_of_measurement: "mA"
+    mode: box
+    min_value: 300
+    max_value: 1400
+    step: 50
+    optimistic: true
+    restore_value: true
+    initial_value: 1100
+    on_value:
+      - if:
+          condition:
+            lambda: return id(homed) && !id(homing_laeuft) && !id(testmodus).state;
+          then:
+            - script.execute:
+                id: tmc_strom
+                ma: !lambda "return (int) x;"
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 15}
+
+  - platform: template
+    id: cfg_ref_strom
+    name: "Strom Referenz"
+    entity_category: config
+    unit_of_measurement: "mA"
+    mode: box
+    min_value: 300
+    max_value: 1400
+    step: 50
+    optimistic: true
+    restore_value: true
+    initial_value: 800          # genug für den leichten Weg Richtung 7, am Anschlag rutscht der Motor durch
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 16}
+
   # ---------- Motortest ----------
-  # Absolut fahren in % von „Maximale Position“, gezählt ab dem Nullpunkt des Testmodus
+  # Absolut fahren in % von „Grenze Richtung 1“, gezählt ab dem Nullpunkt des Testmodus (+ = wärmer)
   - platform: template
     id: test_pos
     name: "Test Position"
@@ -1001,16 +1051,16 @@ number:
 
   - platform: template
     id: cfg_test_strom
-    name: "Test Strom"
+    name: "Strom Test"
     entity_category: config
-    unit_of_measurement: "%"
+    unit_of_measurement: "mA"
     mode: box
-    min_value: 20
-    max_value: 100
-    step: 5
+    min_value: 300
+    max_value: 1400
+    step: 50
     optimistic: true
     restore_value: true
-    initial_value: 60
+    initial_value: 800
     on_value:
       - if:
           condition:
@@ -1018,7 +1068,7 @@ number:
           then:
             - script.execute:
                 id: tmc_strom
-                prozent: !lambda "return (int) x;"
+                ma: !lambda "return (int) x;"
     web_server: {sorting_group_id: grp_test, sorting_weight: 10}
 
   - platform: template
@@ -1099,7 +1149,7 @@ datetime:
     optimistic: true
     restore_value: true
     initial_value: "03:30:00"
-    web_server: {sorting_group_id: grp_einst, sorting_weight: 16}
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 22}
 
 switch:
   - platform: template
@@ -1136,7 +1186,7 @@ switch:
     entity_category: config
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
-    web_server: {sorting_group_id: grp_einst, sorting_weight: 15}
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 21}
 
   - platform: template
     id: testmodus
@@ -1156,6 +1206,31 @@ switch:
     entity_category: config
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 20}
+
+  # SpreadCycle: mehr Kraft, leises Summen beim Fahren. Aus = StealthChop (lautlos, schwächer).
+  - platform: template
+    id: spread_sw
+    name: "SpreadCycle"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_on:
+      - if:
+          condition:
+            lambda: return !id(homing_laeuft);
+          then:
+            - script.execute:
+                id: tmc_strom
+                ma: !lambda "return (int) (id(testmodus).state ? id(cfg_test_strom).state : id(cfg_strom).state);"
+    on_turn_off:
+      - if:
+          condition:
+            lambda: return !id(homing_laeuft);
+          then:
+            - script.execute:
+                id: tmc_strom
+                ma: !lambda "return (int) (id(testmodus).state ? id(cfg_test_strom).state : id(cfg_strom).state);"
     web_server: {sorting_group_id: grp_einst, sorting_weight: 17}
 
 button:
@@ -1176,7 +1251,7 @@ button:
     entity_category: config
     on_press:
       - script.execute: homing
-    web_server: {sorting_group_id: grp_einst, sorting_weight: 18}
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 23}
 
   # Motortest: relativ fahren (Grad am Knopf), anhalten, Nullpunkt setzen
   - platform: template
@@ -1432,8 +1507,8 @@ display:
           if (id(feuchte).has_state() && !std::isnan(id(feuchte).state)) snprintf(b, sizeof(b), "%.0f %%", id(feuchte).state);
           else snprintf(b, sizeof(b), "-");
           zeile(1, "Feuchte", b);
-          snprintf(b, sizeof(b), "%d", (int) id(knob).current_position);
-          zeile(2, "Motor", std::string(b) + " Schritte");
+          snprintf(b, sizeof(b), "%d", (int) ((id(richtung_inv).state ? 1 : -1) * id(knob).current_position));
+          zeile(2, "Motor", std::string(b) + " ab 7");
           zeile(3, "SHT40", id(raumtemp).has_state() && !std::isnan(id(raumtemp).state) ? "ok" : "fehlt");
           zeile(4, "DS18B20", id(ofentemp).has_state() && !std::isnan(id(ofentemp).state) ? "ok" : "fehlt");
         }
