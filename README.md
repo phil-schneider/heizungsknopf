@@ -107,6 +107,7 @@ flowchart LR
     end
 
     DS["Ofenfühler DS18B20<br/>(optional)"] --> HP
+    AS["Winkelsensor AS5600<br/>(optional, misst die Motorwelle)"] -.->|"I2C, J7"| HP
     HANDY["Handy / PC im WLAN"] -.->|"Browser"| ESP
 ```
 
@@ -125,7 +126,7 @@ Falls das Diagramm nicht angezeigt wird, hier dasselbe als Skizze:
            └──────────────────┘
 ```
 
-**So läuft es im Alltag ab:** Die Hauptplatine kennt die Uhrzeit (aus dem Internet) und den Wochenplan. Ist es Zeit für eine neue Stufe, dreht der Motor über zwei Zahnräder den Knopf auf die richtige Position. Das Display am Bedienteil zeigt die aktuelle Stufe, die Raumtemperatur und den nächsten Wechsel. Drückt man + oder −, dreht der Knopf sofort weiter, und diese Einstellung gilt bis zum nächsten Eintrag im Wochenplan.
+**So läuft es im Alltag ab:** Die Hauptplatine kennt die Uhrzeit (aus dem Internet) und den Wochenplan. Ist es Zeit für eine neue Stufe, dreht der Motor über zwei Zahnräder den Knopf auf die richtige Position. Das Display am Bedienteil zeigt die aktuelle Stufe, die Raumtemperatur und den nächsten Wechsel. Drückt man + oder −, dreht der Knopf sofort weiter, und diese Einstellung gilt bis zum nächsten Eintrag im Wochenplan. Mit dem optionalen Winkelsensor gilt dasselbe, wenn man den Knopf (an der Kappe) von Hand dreht.
 
 ---
 
@@ -335,13 +336,34 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Urlaub:** eine eigene, meist niedrige Stufe für eine Anzahl Tage; ab einer einstellbaren Uhrzeit am Rückkehrtag wird wieder normal geheizt.
 - **Menü am Bedienteil:** beide Tasten gleichzeitig halten. Es enthält Zeitplan ein/aus, Boost, Urlaub, Referenzfahrt und **Info**.
 - **Info-Seiten am Display** (Menü → Info, mit + / − blättern, beide Tasten = zurück): Netzwerk (IP, WLAN, Signal), Firmware (Version, Build-Zeit, ESPHome-Version), System (Laufzeit, letzter Neustart, Motortreiber, letzte Referenzfahrt, Uhrzeit), Sensoren und Winkel (Winkelsensor).
-- **Display schonen:** Nach jeder Bedienung ist das Display 60 Sekunden hell, dann gedimmt und nach weiteren 4 Minuten aus. Wer es dauernd ablesen möchte, schaltet unter Einstellungen → Anzeige „Gedimmt anlassen“ ein: Im eingestellten Zeitfenster (z. B. 07:00 bis 22:00) bleibt es dann gedimmt an, ausserhalb geht es wie gewohnt aus. Die gedimmte Helligkeit ist einstellbar. Ein OLED altert mit jeder Stunde, in der es leuchtet, und stehende Elemente wie die Trennlinien brennen mit der Zeit leicht ein. Gedimmt geht das deutlich langsamer.
+- **Display schonen:** Nach jeder Bedienung ist das Display 60 Sekunden hell, dann gedimmt und nach weiteren 4 Minuten aus. Wer es dauernd ablesen möchte, schaltet unter Einstellungen → Anzeige „Gedimmt anlassen“ ein: Im eingestellten Zeitfenster (z. B. 07:00 bis 22:00) bleibt es dann gedimmt an, ausserhalb geht es wie gewohnt aus. Die gedimmte Helligkeit ist einstellbar. Ein OLED altert mit jeder Stunde, in der es leuchtet, und stehende Elemente wie die Trennlinien brennen mit der Zeit leicht ein. Gedimmt geht das deutlich langsamer. Ist das Display aus, weckt der erste Tastendruck es nur (die Stufe ändert sich nicht); ist es gedimmt an, wirkt schon der erste Druck.
 - **Versionsnummer:** steht in `heizung.yaml` unter `substitutions → version` und erscheint im Info-Menü und in der Weboberfläche unter Diagnose. Bei jeder Änderung hochzählen.
 - **Weboberfläche** mit Login, aufgeteilt in Bedienung, Wochenplan, Einstellungen und Diagnose. Sie zeigt auch Raumtemperatur, Luftfeuchte und (falls angeschlossen) die Ofentemperatur.
 - **Uhrzeit** kommt automatisch aus dem Internet (Zeitzone Europe/Zurich, in `heizung.yaml` änderbar).
 - **Motor:** Der Knopf dreht sich Richtung 1 schwerer als Richtung 7. Deshalb fährt der Motor Richtung 1 langsamer („Tempo runter“, Standard 150 Schritte/s) als Richtung 7 („Tempo hoch“, 300 Schritte/s) und arbeitet im SpreadCycle-Modus (mehr Kraft, leises Summen; abschaltbar). Strom und Tempo stehen unter **Einstellungen → Motor**.
 - **Referenzfahrt:** Ohne Endschalter fährt der Motor gegen den festen Anschlag 7, weiter als der ganze Drehbereich, und rutscht dort durch (kurzes Rattern, gewollt). Danach kennt er die Position. Sie läuft beim Start, auf Wunsch täglich zu einer festen Uhrzeit und über das Menü. Der Ofen steht dabei für einige Sekunden auf 7. Mit Winkelsensor hält sie am Anschlag sofort an, und nach dem ersten Mal entfallen die Referenzfahrt beim Start und die tägliche Referenzfahrt.
 - **Winkelsensor (ab 1.3.0, optional):** siehe [Abschnitt 7](#7-der-winkelsensor-optional-handbedienung-erkennen). Ohne Sensor ändert sich nichts.
+- **Testmodus:** den Motor ohne Aufsatz von Hand fahren (Grad-Tasten, Position in %, Stopp, Nullpunkt), siehe [Motortest ohne Aufsatz](#schritt-6-firmware-aufspielen).
+- **Update über den Browser:** neue Firmware als OTA-Datei direkt in der Weboberfläche hochladen, ohne USB-Kabel und ohne dass ESPHome im selben Netz laufen muss.
+- **Diagnose im Web:** Firmware-Version mit Build-Zeit, ESPHome-Version, Grund des letzten Neustarts, Motortreiber (UART), Motorposition, WLAN, Laufzeit und – mit Winkelsensor – Sensorstatus, Stellung laut Sensor und Zähler für Handbedienung und Nachfahren.
+
+#### Versionen der Firmware
+
+Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Weboberfläche unter Diagnose.
+
+| Version | Datum | Änderungen |
+|---|---|---|
+| vor 1.1.0 | 27.–28.11.2026 | Grundfunktionen: Wochenplan, manuell übersteuern, Boost, Urlaub, Menü am Bedienteil, eigene Weboberfläche mit Login. **Referenzfahrt ohne Endschalter** gegen den Anschlag ✱ mit reduziertem Strom. **Testmodus** für den Motor ohne Aufsatz. **Firmware-Update über die Weboberfläche** (OTA-Datei). |
+| 1.1.0 | 30.11.2026 | **Info-Menü** am Display mit 4 Seiten (Netzwerk, Firmware, System, Sensoren). **Versionsnummer** und Build-Zeit. Diagnose im Web: ESPHome-Version, Grund des letzten Neustarts, Zeitpunkt der letzten Referenzfahrt. |
+| 1.1.1 | 09.12.2026 | Abhilfe, weil der Knopf Richtung 1 schwergängig ist (Motor blieb zwischen 3 und 1 stehen und ratterte, die Referenzfahrt setzte dort einen falschen Nullpunkt): **Referenzfahrt jetzt gegen den Anschlag 7** (leichte Richtung). **Stufen nur noch 1–7**, ✱ wird nicht mehr angefahren (alte Planeinträge `=0` gelten als 1). **Motorstrom per UART** in mA statt über den Widerstand R9 („Strom Fahren“ 1100 mA, „Strom Referenz“ und „Strom Test“ 800 mA, höchstens 1400 mA). Schalter **SpreadCycle** (mehr Kraft). Getrenntes Tempo: **„Tempo hoch“** 300 und **„Tempo runter“** 150 Schritte/s. Neue Mechanik-Werte ab Anschlag 7: „Position Stufe 7“, „Schritte je Stufe“, „Grenze Richtung 1“. |
+| 1.2.0 | 09.12.2026 | **Display gedimmt anlassen:** Schalter „Display gedimmt an“ mit Zeitfenster („Display an von“ / „bis“, auch über Mitternacht), einstellbare „Helligkeit gedimmt“. Ist das Display gedimmt an, wirkt schon der erste Tastendruck. |
+| **1.3.0** | 09.12.2026 | **Optionaler Winkelsensor AS5600** (J7): Drehen von Hand erkennen und als Stufe übernehmen, Ankunftsprüfung nach jeder Fahrt mit Nachfahren und Meldung „Motor blockiert?“, Referenzfahrt hält am Anschlag an und kalibriert den Sensor, danach Start ohne Referenzfahrt und keine tägliche Referenzfahrt mehr. Neue Info-Seite „Winkel“, Einstellungen und Diagnose im Web. Ohne Sensor verhält sich 1.3.0 wie 1.2.0. |
+
+**Beim Update beachten:**
+
+- **Von 1.1.0 oder älter auf 1.1.1 oder neuer:** Die Mechanik-Werte zählen jetzt ab dem Anschlag 7 und haben neue Namen. Alte Werte werden nicht übernommen, es gelten die Startwerte (Position Stufe 7 30, Schritte je Stufe 211, Grenze Richtung 1 1500). Danach einmal [abgleichen](#schritt-6-firmware-aufspielen). Ein Planeintrag mit Stufe ✱ (`=0`) wird als Stufe 1 gefahren.
+- **Auf 1.2.0:** nichts zu tun; „Display gedimmt an“ ist zuerst aus.
+- **Auf 1.3.0:** nichts zu tun, solange kein Winkelsensor angeschlossen ist. Nach dem Einbau des Sensors einmal eine Referenzfahrt starten (Menü oder Web), damit er kalibriert wird.
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
 
@@ -513,6 +535,7 @@ Die Bilder sind direkt aus den Druckdateien erzeugt. Farben: **gelb** = Gewindee
 4. Im Ordner `firmware/` ausführen: `esphome run heizung.yaml`
 5. Danach im Browser `http://heizung.local` öffnen. Klappt das nicht, die IP-Adresse des Geräts „heizung“ in der Geräteliste des Routers nachsehen. Unter **Einstellungen → Mechanik** die Werte abgleichen. Alle Positionen zählen in Schritten ab dem Anschlag 7 Richtung 1 (etwa 6,9 Schritte pro Grad am Knopf). Startwerte: Position Stufe 7 30, Schritte je Stufe 211, Grenze Richtung 1 1500. Erst Stufe 7 wählen und „Position Stufe 7“ nachstellen, bis die 7 auf der Marke steht, dann Stufe 1 wählen und „Schritte je Stufe“ nachstellen. Bleibt der Motor Richtung 1 hängen (Rattern), unter **Einstellungen → Motor** „Strom Fahren“ erhöhen oder „Tempo runter“ senken.
 6. Spätere Updates gehen über WLAN, ohne USB-Kabel: entweder mit `esphome run heizung.yaml` aus dem gleichen Netz, oder direkt im Browser in der Weboberfläche unter **Einstellungen → Firmware-Update**. Dort eine Datei im **OTA-Format** hochladen (im ESPHome Device Builder: „Install“ → „Manual download“ → „OTA format“, Datei `….ota.bin`). Das ist praktisch, wenn ESPHome nicht im selben Netz läuft wie die Heizung.
+7. **Nur mit Winkelsensor:** Modul mit dem Chip nach unten in den Sensorhalter legen, die vier Litzen (VCC, GND, SDA, SCL) an J7 anschließen und eine Referenzfahrt starten. Unter **Einstellungen → Winkelsensor** muss danach „ok“ stehen. Meldet er „kein Magnet“, stimmt der Abstand zwischen Magnet und Chip nicht (soll etwa 1,5 mm sein).
 
 **Ohne Python, mit dem ESPHome Device Builder von Home Assistant:** Die drei Dateien aus `firmware/` nach `/config/esphome/` kopieren und die Zeilen aus `secrets.example.yaml` unter „Secrets“ an die bestehende Datei anhängen (die Namen beginnen mit `heizung_` und kollidieren nicht mit anderen Geräten). Beim Gerät „Install“ → „Manual download“ → **„Factory format“** wählen. Die `.bin`-Datei dann am PC mit Chrome oder Edge auf [web.esphome.io](https://web.esphome.io) per USB aufspielen („Connect“ → „Install“).
 
@@ -524,6 +547,7 @@ Die Bilder sind direkt aus den Druckdateien erzeugt. Farben: **gelb** = Gewindee
 
 - **Nichts am Gasventil verändern.** Der Aufsatz dreht ausschließlich den vorhandenen Knopf, so wie ein Mensch. Alle Sicherheitseinrichtungen des Ofens (Thermostat, Flammenüberwachung) bleiben unverändert.
 - Der Motor dreht nur zwischen **1 und 7** (bei der Referenzfahrt bis an den Anschlag 7). Er kann den Ofen weder zünden noch ganz ausschalten.
+- Im Stillstand ist der Motor stromlos. Der Knopf lässt sich jederzeit von Hand drehen, oder man zieht die Kappe ab.
 - Das Bedienteil hängt am Gitter vor dem Ofen und wird warm. Deshalb **ASA statt PLA**.
 - Kabel nicht über heiße Flächen führen und nicht einklemmen.
 - Wer unsicher ist: den Ofen vorher von einer Fachperson prüfen lassen.
@@ -539,7 +563,7 @@ Noch offen:
 
 - **Bedienteil-Gehäuse v0.4 drucken:** zuerst den Display-Testrahmen drucken und prüfen, ob das Sichtfenster genau passt, dann Schale und Rückdeckel drucken.
 - **Firmware: Stufen immer aus derselben Richtung anfahren**, weil Kappe und Zahnräder etwas Spiel haben.
-- **Firmware 1.1.1 am Ofen testen:** Kommt der Motor mit dem höheren Strom sicher von 3 nach 1?
+- **Firmware am Ofen testen** (1.3.0, enthält die Motor-Änderungen aus 1.1.1): Kommt der Motor mit 1,1 A, SpreadCycle und 150 Schritten/s sicher von 3 nach 1? Sonst „Strom Fahren“ bis 1400 mA erhöhen oder „Tempo runter“ weiter senken.
 - **Feinabgleich im Alltag:** Position Stufe 7 und die Schritte je Stufe an den Markierungen nachstellen, falls eine Stufe nicht genau getroffen wird.
 - **Kappe v0.4 drucken** und aufsetzen.
 - **Winkelsensor einbauen und testen:** Firmware 1.3.0 ist fertig, aber noch nicht mit Sensor am Ofen getestet (der Sensor ist bestellt). Die Logik ist am PC simuliert ([`firmware/test/`](firmware/test)). Kompiliert und am Ofen erprobt ist 1.3.0 noch nicht.
