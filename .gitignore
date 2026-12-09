@@ -10,3 +10,8 @@ secrets.yaml
 *-backups/
 fp-info-cache
 *.lck
+
+# Simulation Winkelsensor (erzeugt)
+firmware/test/*.inc
+firmware/test/as5600_sim
+firmware/test/flash.txt

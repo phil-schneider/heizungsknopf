@@ -82,10 +82,11 @@
     if (st.tm) fuss = '🔧 Testmodus<small>' + Math.round(num('sensor/Knopfwinkel', 0)) + '°</small>';
     else if (st.hl) fuss = 'Referenzfahrt…';
     else if (st.hf) fuss = '⚠ Referenz?';
+    else if (st.bl) fuss = '⚠ Motor blockiert?';
     else if (st.be) fuss = '🔥 Boost bis ' + hhmm(st.be) + '<small>→ ' + stufeTxt(st.b) + '</small>';
     else if (st.ue) fuss = '🧳 Urlaub bis ' + datum(st.ue).slice(3);
     else if (!st.zp) fuss = '<s>◷</s> Zeitplan aus';
-    else if (st.nt) fuss = '◷ ' + (st.nd ? st.nd + ' ' : '') + st.nt + ' → Stufe ' + stufeTxt(st.ns) + (st.ov ? '<small>manuell</small>' : '');
+    else if (st.nt) fuss = '◷ ' + (st.nd ? st.nd + ' ' : '') + st.nt + ' → Stufe ' + stufeTxt(st.ns) + (st.ov ? '<small>' + (st.hd ? 'von Hand' : 'manuell') + '</small>' : '');
     else fuss = '◷ kein Wechsel';
     const uhr = st.t ? hhmm(st.t) : '--:--';
     return '<div class="oled"><div class="ok"><span>' + (verbunden ? '▂▄▆' : '✕') + '</span><span>' + uhr + '</span></div>' +
@@ -159,10 +160,12 @@
     if (st.hl) return 'Referenzfahrt läuft';
     if (st.hf) return 'Fehler: Referenzfahrt fehlgeschlagen';
     if (st.tu === 0) return 'Warnung: Motortreiber antwortet nicht (UART)';
+    if (st.bl) return 'Motor blockiert? Stufe nicht erreicht – Stufe neu wählen oder Referenzfahrt';
+    if (st.as === 2) return 'Warnung: Winkelsensor sieht keinen Magneten';
     if (st.be) return 'Boost aktiv bis ' + hhmm(st.be);
     if (st.ue) return 'Urlaub bis ' + datum(st.ue);
     if (!st.zp) return 'Manuell · Wochenplan pausiert' + temp;
-    return 'Wochenplan aktiv' + (st.ov ? ' · manuell geändert' : '') + temp;
+    return 'Wochenplan aktiv' + (st.ov ? (st.hd ? ' · von Hand gedreht' : ' · manuell geändert') : '') + temp;
   }
 
   const EINST = [
@@ -190,9 +193,18 @@
     ['SpreadCycle (mehr Kraft, summt)', 'switch', 'SpreadCycle'],
     ['Referenzfahrt (gegen Anschlag 7)'],
     ['Strom Referenzfahrt (mA)', 'number', 'Strom Referenz', 300, 1400, 50],
-    ['Tägliche Referenzfahrt', 'switch', 'Referenz taeglich'],
+    ['Tägliche Referenzfahrt (nur ohne Winkelsensor)', 'switch', 'Referenz taeglich'],
     ['Referenzfahrt um', 'time', 'Referenz Uhrzeit'],
     ['Referenzfahrt jetzt', 'button', 'Referenzfahrt', 'Starten'],
+    ['Winkelsensor AS5600 (optional)'],
+    ['Winkelsensor benutzen', 'switch', 'Winkelsensor'],
+    ['Zustand', 'info', 'text_sensor/Winkelsensor'],
+    ['Drehen von Hand erkennen', 'switch', 'Hand erkennen'],
+    ['Schwelle (Grad am Knopf)', 'number', 'Hand Schwelle', 2, 20, 1],
+    ['Nachfahren, wenn Ziel nicht erreicht', 'switch', 'Schrittverlust korrigieren'],
+    ['Stellung laut Sensor (Schritte ab 7)', 'info', 'sensor/Sensorposition'],
+    ['Von Hand gedreht (seit Start)', 'info', 'sensor/Von Hand gedreht'],
+    ['Nachgefahren (seit Start)', 'info', 'sensor/Schrittverluste'],
     ['Motortest (ohne Aufsatz)'],
     ['Testmodus', 'switch', 'Testmodus'],
     ['Test-Strom (mA)', 'number', 'Strom Test', 300, 1400, 50],

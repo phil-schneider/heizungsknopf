@@ -1,6 +1,7 @@
-// Heizungs-Knopf – reine Logik (Wochenplan, Datum/Zeit-Helfer, TMC2209-Datagramme)
+// Heizungs-Knopf – reine Logik (Wochenplan, Datum/Zeit-Helfer, TMC2209-Datagramme, Winkelsensor AS5600)
 // Wird von heizung.yaml eingebunden. Keine ESPHome-Abhängigkeiten, damit testbar.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -215,6 +216,82 @@ inline int schritte_fuer_stufe(int stufe, int pos7, int je_stufe, int grenze) {
   return t;
 }
 
+// Umkehrung (ab 1.3.0, für die Handbedienung): nächstliegende Stufe zu einer Position.
+// Hinter Stufe 7 (Richtung Anschlag) gilt 7, hinter Stufe 1 (Richtung ✱) gilt 1.
+inline int stufe_aus_position(int pos, int pos7, int je_stufe) {
+  if (je_stufe <= 0) return 7;
+  const int s = 7 - (int) lroundf((float) (pos - pos7) / (float) je_stufe);
+  if (s < STUFE_MIN) return STUFE_MIN;
+  if (s > 7) return 7;
+  return s;
+}
+
+// ---------------------------------------------------------------------
+// Winkelsensor AS5600 (ab 1.3.0, optional) – Magnet auf der Motorwelle.
+// 4096 Zähler pro Motorumdrehung, Motor 200 Vollschritte × 1/8 = 1600 Schritte pro Umdrehung
+//   -> 2,56 Zähler pro Schritt. ✱ → 7 sind ca. 1,27 Motorumdrehungen, der Sensor allein ist also
+//   mehrdeutig; die Firmware zählt die Umdrehungen mit (fortlaufende Summe as_summe).
+// Position in Schritten ab Anschlag 7 (Richtung 1 positiv): pos = dir * (summe - null) / 2,56.
+//   null = Sensorsumme am Anschlag 7 (bei der Referenzfahrt gemessen),
+//   dir  = +1 / -1 je nachdem, wie herum Chip und Magnet sitzen (wird selbst gelernt).
+// ---------------------------------------------------------------------
+static const uint8_t AS_ADR = 0x36;
+static const uint8_t AS_REG_STATUS = 0x0B;      // Bit 5 MD Magnet erkannt, Bit 4 ML zu schwach, Bit 3 MH zu stark
+static const uint8_t AS_REG_RAW = 0x0C;         // RAW ANGLE, 12 Bit, 2 Byte
+static const uint8_t AS_REG_AGC = 0x1A;
+static const float AS_PRO_SCHRITT = 4096.0f / 1600.0f;   // 2,56
+
+// Status-Codes in der Firmware
+static const int AS_UNGEPRUEFT = -1;
+static const int AS_FEHLT = 0;        // keine Antwort am I2C-Bus (Sensor nicht angeschlossen)
+static const int AS_OK = 1;
+static const int AS_KEIN_MAGNET = 2;
+static const int AS_SCHWACH = 3;      // Magnet zu weit weg, Werte trotzdem brauchbar
+static const int AS_STARK = 4;        // Magnet zu nah, Werte trotzdem brauchbar
+
+inline int as_status_aus_reg(uint8_t st) {
+  if (!(st & 0x20)) return AS_KEIN_MAGNET;
+  if (st & 0x10) return AS_SCHWACH;
+  if (st & 0x08) return AS_STARK;
+  return AS_OK;
+}
+inline bool as_nutzbar(int status) { return status == AS_OK || status == AS_SCHWACH || status == AS_STARK; }
+
+inline const char *as_status_text(int status) {
+  switch (status) {
+    case AS_UNGEPRUEFT: return "-";
+    case AS_FEHLT: return "nicht gefunden";
+    case AS_OK: return "ok";
+    case AS_KEIN_MAGNET: return "kein Magnet";
+    case AS_SCHWACH: return "Magnet schwach";
+    case AS_STARK: return "Magnet zu nah";
+    default: return "?";
+  }
+}
+
+// Differenz zweier Rohwerte (0 … 4095) auf -2048 … 2047 bringen (Überlauf bei 0/4095)
+inline int as_wrap(int d) {
+  d %= 4096;
+  if (d > 2047) d -= 4096;
+  if (d < -2048) d += 4096;
+  return d;
+}
+
+// Position in Schritten ab Anschlag 7 aus der fortlaufenden Sensorsumme
+inline int as_pos(int32_t summe, int32_t null, int dir) {
+  return (int) lroundf((float) (dir >= 0 ? 1 : -1) * (float) (summe - null) / AS_PRO_SCHRITT);
+}
+
+// Nach einem Neustart kennt der Sensor nur den Winkel innerhalb einer Motorumdrehung.
+// Wählt die Umdrehung so, dass die Position am nächsten bei p_ref liegt (zuletzt gespeicherte
+// Position). Ergebnis: fortlaufende Summe passend zu null/dir.
+inline int32_t as_rahmen(int raw, int32_t null, int dir, int p_ref) {
+  const float erwartet = (float) null + (float) (dir >= 0 ? 1 : -1) * (float) p_ref * AS_PRO_SCHRITT;
+  const int32_t k = (int32_t) lroundf((erwartet - (float) raw) / 4096.0f);
+  return (int32_t) raw + 4096 * k;
+}
+
+// ---------------------------------------------------------------------
 // CRC8 nach Datenblatt (Polynom x^8 + x^2 + x + 1, Bits LSB zuerst)
 inline uint8_t tmc_crc(const uint8_t *d, int n) {
   uint8_t crc = 0;

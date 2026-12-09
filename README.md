@@ -26,16 +26,25 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 > Vorher am besten den kleinen **`display_testrahmen.stl`** drucken und das Display damit anprobieren, siehe [Testdruck](#testdruck-zuerst-den-display-testrahmen-drucken).
 > Neu ist außerdem eine **[Montageanleitung mit Bildern](#montageanleitung-mit-bildern)**: wo welche Gewindeeinsätze und Schrauben hinkommen.
 
+> [!IMPORTANT]
+> **Neu (9. Dezember 2026): Knopf von Hand drehen – die Firmware merkt es.**
+> Ein optionaler **Winkelsensor AS5600** sitzt über einem Magneten auf dem oberen Wellenende des Motors. Dreht man den Knopf von Hand (an der Kappe), übernimmt die Firmware die neue Stufe. Außerdem prüft sie nach jeder Fahrt, ob der Knopf wirklich angekommen ist, und braucht nach einem Neustart keine Referenzfahrt mehr.
+> Dafür gibt es zwei neue Druckteile (**`motor_v04b_magnethuelse.stl`**, **`motor_v04b_sensorhalter.stl`**) und **Firmware 1.3.0**. Ohne Sensor arbeitet 1.3.0 genau wie 1.2.0. Details unter [Winkelsensor](#7-der-winkelsensor-optional-handbedienung-erkennen).
+> Ebenfalls neu: die **Kappe v0.4** mit ✱, Ziffern 1–7 und Strichen, zweifarbig gedruckt (die alte Kappe verdeckt die Zahlen auf dem Knopf).
+
+![Motoraufsatz mit Winkelsensor: eingebaut und die zwei neuen Druckteile](bilder/motoraufsatz_sensor_v04b.png)
+
 ## Projektstatus (Stand: Dezember 2026)
 
 | Bereich | Status |
 |---|---|
 | Idee und Messungen am Ofen | ✅ fertig |
 | Platinen (Hauptplatine, Bedienteil) | ✅ geliefert, bestückt und in Betrieb |
-| Gehäuse und Motoraufsatz (3D-Druck) | ✅ geliefert und montiert; **Bedienteil-Gehäuse v0.4** (Taster und Sichtfenster korrigiert) liegt bereit und wird noch gedruckt |
+| Gehäuse und Motoraufsatz (3D-Druck) | ✅ geliefert und montiert; **Bedienteil-Gehäuse v0.4** (Taster und Sichtfenster korrigiert) und **Kappe v0.4** (mit Skala) liegen bereit und werden noch gedruckt |
+| Winkelsensor AS5600 (optional) | 🔄 Druckteile v0.4b und Firmware fertig, Sensor bestellt, noch nicht eingebaut |
 | Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
-| Firmware | ✅ Version 1.2.0: Referenzfahrt gegen den Anschlag 7, Stufen 1–7, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche, Display-Zeitfenster |
+| Firmware | ✅ Version 1.3.0: Referenzfahrt gegen den Anschlag 7, Stufen 1–7, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche, Display-Zeitfenster, optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
 | Zusammenbau | ✅ fertig |
 | Test der Hardware | ✅ alles funktioniert |
 
@@ -126,11 +135,12 @@ Falls das Diagramm nicht angezeigt wird, hier dasselbe als Skizze:
 |---|---|---|
 | [`platinen/hauptplatine/`](platinen/hauptplatine) | `hauptplatine_Gerber.zip`, `hauptplatine_BOM_JLCPCB.csv`, `hauptplatine_CPL_JLCPCB.csv`, `hauptplatine.kicad_pcb` | Hauptplatine bestellen (fertig bestückt) oder in KiCad ansehen |
 | [`platinen/bedienteil/`](platinen/bedienteil) | dieselben vier Dateien für das Bedienteil | Bedienplatine bestellen |
-| [`3d-druck/stl/`](3d-druck/stl) | 12 STL-Dateien + `display_testrahmen.stl` | Gehäuse und Motoraufsatz drucken (selbst oder beim Druckdienst); Bedienteil-Gehäuse in Version 0.4 |
+| [`3d-druck/stl/`](3d-druck/stl) | 12 STL-Dateien + `display_testrahmen.stl`, Kappe v0.4 (2 Dateien für zweifarbigen Druck), 2 Teile für den Winkelsensor | Gehäuse und Motoraufsatz drucken (selbst oder beim Druckdienst); Bedienteil-Gehäuse in Version 0.4 |
 | [`3d-druck/step/`](3d-druck/step) | dieselben Teile als STEP | Teile in einem CAD-Programm ansehen oder anpassen |
-| [`3d-druck/cad/`](3d-druck/cad) | `bedienteil_gehaeuse.py` | CadQuery-Skript, aus dem Schale, Rückdeckel, Gitterhalter und Testrahmen erzeugt werden (prüft auch auf Überschneidungen) |
+| [`3d-druck/cad/`](3d-druck/cad) | `bedienteil_gehaeuse.py`, `motoraufsatz.py`, `motoraufsatz_sensor.py` | CadQuery-Skripte für Bedienteil-Gehäuse, Motoraufsatz (mit Kappe v0.4) und die Teile des Winkelsensors (prüfen auch auf Überschneidungen) |
 | [`montage/`](montage) | 11 Montagebilder (PNG) und alle zusammen als PDF | Wo welche Gewindeeinsätze, Schrauben und Gewindestifte hinkommen |
 | [`firmware/`](firmware) | `heizung.yaml`, `heizung_logik.h`, `heizung_ui.js`, `secrets.example.yaml` | Software für den ESP32 (ESPHome) |
+| [`firmware/test/`](firmware/test) | `as5600_sim.cpp`, `as5600_extract.py` | Simulation der Winkelsensor-Logik am PC (nimmt den Code direkt aus `heizung.yaml`) |
 | [`bilder/`](bilder) | Vorschaubilder der Platinen und Druckteile | für diese Anleitung |
 
 Was die Dateiendungen bedeuten, steht unten unter [Begriffe kurz erklärt](#begriffe-kurz-erklärt).
@@ -165,7 +175,8 @@ Die naheliegende Idee, den Motor einfach oben auf den Knopf zu setzen, passt nic
 - **Ritzel** (`motor_ritzel`): ein kleines Zahnrad mit 22 Zähnen auf der Motorwelle.
 - **Motorhalter** (`motor_halter`): liegt wie ein Rahmen auf der Blende, ein Loch umschließt den Knopf und hält alles in Position. Der Motor hängt senkrecht davor. Zwei Stellschrauben drücken gegen die Vorderseite der Blende, damit der Halter waagerecht steht und nicht kippt.
 - **Übersetzung:** 34 : 22, also etwa 1,55 : 1. Der Motor dreht etwas weiter als der Knopf, dafür hat er mehr Kraft am Knopf.
-- **Von Hand bedienen:** Kappe nach oben abziehen (sie passt dabei noch unter den Querträger), oder bei ausgeschaltetem Motor einfach am Zahnkranz drehen.
+- **Kappe v0.4** (`motor_kappe_v04_koerper` + `motor_kappe_v04_zeichen`): gleiche Form, aber oben mit ✱, den Ziffern 1–7 und einem Strich je Stufe, weiß in die schwarze Kappe eingelegt (zweifarbiger Druck). Die Winkel sind vom Knopf abgemessen. Aufsetzen: Knopf von Hand auf eine Stufe drehen und die Kappe so aufstecken, dass diese Zahl vorne steht.
+- **Von Hand bedienen:** Kappe nach oben abziehen (sie passt dabei noch unter den Querträger), oder bei ausgeschaltetem Motor einfach an der Kappe drehen. Mit dem optionalen [Winkelsensor](#7-der-winkelsensor-optional-handbedienung-erkennen) merkt die Firmware das.
 
 Alle Maße wurden am echten Ofen gemessen. **Für einen anderen Ofen müssen die Teile angepasst werden** (z. B. in FreeCAD, Fusion oder Onshape über die STEP-Dateien).
 
@@ -183,7 +194,8 @@ Alle Maße wurden am echten Ofen gemessen. **Für einen anderen Ofen müssen die
 | **J3 „MOTOR“** | Stecker (JST-XH, 4-polig) für den Schrittmotor. |
 | **J6 „BEDIENTEIL“** | Netzwerkbuchse (RJ45) zum Bedienteil. |
 | **J5 „DS18B20“** | optionaler Temperaturfühler am Ofen. |
-| **J4 „ENDSTOP“**, **J7 „AS5600“** | Reserve für einen Endschalter bzw. Winkelsensor, wird im aktuellen Aufbau nicht gebraucht. |
+| **J4 „ENDSTOP“** | Reserve für einen Endschalter, wird nicht gebraucht. |
+| **J7 „AS5600“** | optionaler Winkelsensor (GND · 3V3 · SCL · SDA), ab Firmware 1.3.0 genutzt. |
 | **SW1 RST, SW2 BOOT** | Neustart bzw. Flash-Modus (mit einer Büroklammer durch den Gehäusedeckel erreichbar). |
 | **LED1 STAT, LED2 PWR** | Status und Betriebsspannung. |
 
@@ -269,12 +281,17 @@ Die Teile werden mit einem eigenen 3D-Drucker oder bei einem **3D-Druckdienst** 
 | `hp_wanne.stl` | 1 | schwarz | Gehäuse Hauptplatine | 76 × 97 × 29 |
 | `hp_deckel.stl` | 1 | schwarz | Gehäuse Hauptplatine | 76 × 72 × 22 |
 | `display_testrahmen.stl` | 1 | beliebig | Testdruck (wird nicht eingebaut) | 80,5 × 60 × 10 |
+| `motor_kappe_v04_koerper.stl` + `motor_kappe_v04_zeichen.stl` | 1 | schwarz + weiß | Motoraufsatz, ersetzt `motor_kappe_zahnkranz` | 54 × 54 × 16,5 |
+| `motor_v04b_magnethuelse.stl` | 1 | schwarz | Winkelsensor (optional) | Ø 11 × 8 |
+| `motor_v04b_sensorhalter.stl` | 1 | schwarz | Winkelsensor (optional) | 42 × 37 × 28 |
 
 **Druckhinweise** (beim Druckdienst ins Notizfeld kopieren):
 
 - Füllung (Infill) mindestens 40 %, Wände mindestens 3 Linien.
 - `schale` und `display_testrahmen`: mit der **Front nach unten** auf die Druckplatte legen.
 - `motor_kappe_zahnkranz` und `motor_ritzel`: flach liegend drucken (Zähne senkrecht zur Bauplatte), Füllung 60–100 %.
+- Kappe v0.4: beide STL gleichzeitig laden und „als ein Objekt mit mehreren Teilen“ übernehmen, dem Teil „Zeichen“ das weiße Filament geben. Lage wie die alte Kappe (Zahnkranz unten); der Farbwechsel betrifft nur die letzten 3 Lagen.
+- `motor_v04b_magnethuelse`: stehend, Magnettasche oben, ohne Stützen. `motor_v04b_sensorhalter`: so drucken, wie er eingebaut wird (Fuß unten), mit Stützen nur auf der Druckplatte unter Arm und Platinenaufnahme.
 - `displayklammer`: flach liegend, 100 % Füllung. Die zwei Klammern sind nur 10 × 10,5 × 1,5 mm groß und gehen in der Lieferung leicht verloren.
 - Tipp: eine zweite Kappe als Ersatz mitbestellen. Die Rippen des Knopfs wurden nur aus Fotos ausgemessen; an einem anderen Ofen kann die Kappe strammer oder lockerer sitzen.
 
@@ -306,7 +323,7 @@ Die Firmware ist mit **[ESPHome](https://esphome.io)** gebaut. ESPHome ist ein k
 Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 
 - `heizung.yaml`: die Hauptdatei (Pins, Motor, Sensoren, Display, Menü, Webseite)
-- `heizung_logik.h`: Wochenplan-Berechnung, Motorstrom und Stufenpositionen
+- `heizung_logik.h`: Wochenplan-Berechnung, Motorstrom, Stufenpositionen und die Rechnungen für den Winkelsensor
 - `heizung_ui.js`: die eigene Weboberfläche
 
 **Was sie kann:**
@@ -317,19 +334,36 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Boost:** für eine einstellbare Dauer auf eine einstellbare Stufe (im Browser auch „+30 Minuten“).
 - **Urlaub:** eine eigene, meist niedrige Stufe für eine Anzahl Tage; ab einer einstellbaren Uhrzeit am Rückkehrtag wird wieder normal geheizt.
 - **Menü am Bedienteil:** beide Tasten gleichzeitig halten. Es enthält Zeitplan ein/aus, Boost, Urlaub, Referenzfahrt und **Info**.
-- **Info-Seiten am Display** (Menü → Info, mit + / − blättern, beide Tasten = zurück): Netzwerk (IP, WLAN, Signal), Firmware (Version, Build-Zeit, ESPHome-Version), System (Laufzeit, letzter Neustart, Motortreiber, letzte Referenzfahrt, Uhrzeit) und Sensoren.
+- **Info-Seiten am Display** (Menü → Info, mit + / − blättern, beide Tasten = zurück): Netzwerk (IP, WLAN, Signal), Firmware (Version, Build-Zeit, ESPHome-Version), System (Laufzeit, letzter Neustart, Motortreiber, letzte Referenzfahrt, Uhrzeit), Sensoren und Winkel (Winkelsensor).
 - **Display schonen:** Nach jeder Bedienung ist das Display 60 Sekunden hell, dann gedimmt und nach weiteren 4 Minuten aus. Wer es dauernd ablesen möchte, schaltet unter Einstellungen → Anzeige „Gedimmt anlassen“ ein: Im eingestellten Zeitfenster (z. B. 07:00 bis 22:00) bleibt es dann gedimmt an, ausserhalb geht es wie gewohnt aus. Die gedimmte Helligkeit ist einstellbar. Ein OLED altert mit jeder Stunde, in der es leuchtet, und stehende Elemente wie die Trennlinien brennen mit der Zeit leicht ein. Gedimmt geht das deutlich langsamer.
 - **Versionsnummer:** steht in `heizung.yaml` unter `substitutions → version` und erscheint im Info-Menü und in der Weboberfläche unter Diagnose. Bei jeder Änderung hochzählen.
 - **Weboberfläche** mit Login, aufgeteilt in Bedienung, Wochenplan, Einstellungen und Diagnose. Sie zeigt auch Raumtemperatur, Luftfeuchte und (falls angeschlossen) die Ofentemperatur.
 - **Uhrzeit** kommt automatisch aus dem Internet (Zeitzone Europe/Zurich, in `heizung.yaml` änderbar).
 - **Motor:** Der Knopf dreht sich Richtung 1 schwerer als Richtung 7. Deshalb fährt der Motor Richtung 1 langsamer („Tempo runter“, Standard 150 Schritte/s) als Richtung 7 („Tempo hoch“, 300 Schritte/s) und arbeitet im SpreadCycle-Modus (mehr Kraft, leises Summen; abschaltbar). Strom und Tempo stehen unter **Einstellungen → Motor**.
-- **Referenzfahrt:** Ohne Endschalter fährt der Motor gegen den festen Anschlag 7, weiter als der ganze Drehbereich, und rutscht dort durch (kurzes Rattern, gewollt). Danach kennt er die Position. Sie läuft beim Start, auf Wunsch täglich zu einer festen Uhrzeit und über das Menü. Der Ofen steht dabei für einige Sekunden auf 7.
+- **Referenzfahrt:** Ohne Endschalter fährt der Motor gegen den festen Anschlag 7, weiter als der ganze Drehbereich, und rutscht dort durch (kurzes Rattern, gewollt). Danach kennt er die Position. Sie läuft beim Start, auf Wunsch täglich zu einer festen Uhrzeit und über das Menü. Der Ofen steht dabei für einige Sekunden auf 7. Mit Winkelsensor hält sie am Anschlag sofort an, und nach dem ersten Mal entfallen die Referenzfahrt beim Start und die tägliche Referenzfahrt.
+- **Winkelsensor (ab 1.3.0, optional):** siehe [Abschnitt 7](#7-der-winkelsensor-optional-handbedienung-erkennen). Ohne Sensor ändert sich nichts.
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
 
 ![Screenshots der Weboberfläche](bilder/weboberflaeche.jpg)
 
 Die Screenshots sind mit der echten Weboberfläche aus `firmware/heizung_ui.js` aufgenommen, aber mit simulierten Gerätedaten (entstanden, bevor die Hardware lief). Ist das Handy auf helles Design eingestellt, erscheint die Oberfläche hell.
+
+### 7. Der Winkelsensor (optional): Handbedienung erkennen
+
+Ein Schrittmotor meldet nicht zurück, wo er steht. Dreht man den Knopf von Hand, merkt die Firmware das ohne Sensor nicht und fährt beim nächsten Wechsel von der falschen Stelle aus. Der **AS5600** misst magnetisch den Winkel der Motorwelle: Ein kleiner, quer magnetisierter Magnet (Ø 6 × 2,5 mm) sitzt in einer Hülse auf dem oberen Wellenende, das Sensormodul (23 × 23 mm) 1,5 mm darüber auf einem Halter, der unter den zwei vorderen Motorschrauben mitgeklemmt wird. Die Kappe bleibt frei zugänglich.
+
+Weil der Motor von ✱ bis 7 etwa 1,27 Umdrehungen macht, der Sensor aber nur 0–360° kennt, zählt die Firmware die Umdrehungen mit.
+
+| Was | Wie |
+|---|---|
+| **Kalibrieren** | einmal eine Referenzfahrt: Die Firmware lernt, wie herum der Sensor dreht, und speichert den Anschlag 7. Sie hält dabei an, sobald die Welle stillsteht. |
+| **Start** | Die Stellung kommt aus dem Sensor und der zuletzt gespeicherten Position, keine Referenzfahrt. Passt etwas nicht zusammen, fährt sie zur Sicherheit doch eine. |
+| **Von Hand gedreht** | Steht der Knopf nach dem Drehen 1,5 s ruhig, übernimmt die Firmware die nächstliegende Stufe wie einen Tastendruck (gilt bis zum nächsten Eintrag im Plan). Der Motor fährt nicht nach. |
+| **Angekommen?** | Nach jeder Fahrt vergleicht sie Motor und Sensor. Hat der Motor Schritte verloren, fährt sie bis zu zweimal langsamer nach, sonst meldet sie „Motor blockiert?“. |
+| **Einstellungen** | Web → Einstellungen → Winkelsensor: ein/aus, Hand-Erkennung mit Schwelle (Standard 4° am Knopf), Nachfahren ein/aus, Diagnosewerte. |
+
+Ohne angeschlossenen Sensor sieht die Firmware nur alle 5 s kurz am I2C-Bus nach und arbeitet sonst genau wie vorher. Grenze: Dreht man den Knopf bei **abgezogener** Kappe oder steckt die Kappe anders auf, stimmt die Kalibrierung nicht mehr – dann eine Referenzfahrt starten.
 
 ---
 
@@ -378,6 +412,7 @@ Hersteller fertigen meist eine Mindestmenge (oft 5 Platinen), bestücken lassen 
 | RJ45-Buchse 54602-908LF | 2 | nur falls nicht bestückt (siehe Schritt 2) |
 | JST-XH-Stecker 4-polig mit Crimpkontakten | 1 | für das Motorkabel |
 | Temperaturfühler DS18B20 mit Kabel + JST-XH 3-polig | 1 | optional |
+| Winkelsensor-Modul AS5600 (weiß, 23 × 23 mm, mit Magnet Ø 6 × 2,5 diametral) + JST-XH 4-polig | 1 | optional; 4 Adern (z. B. aus einem Rest Patchkabel) an J7 |
 | Gewindeeinsätze M3 × 5,7 (z. B. ruthex), Bohrung 4,0 mm | 19 | werden mit dem Lötkolben eingeschmolzen |
 | Madenschrauben (Gewindestifte) M3 | 3 | 2 in der Kappe, 1 im Ritzel |
 | Zylinderschrauben M3 (DIN 912) | siehe unten | |
@@ -391,7 +426,7 @@ Schrauben M3 (DIN 912) – die Längen sind an den Druckteilen nachgemessen (Dez
 | Rückdeckel → Platinendome (durch Distanzhülse und Platine) | M3 × 12, **besser M3 × 14** | 4 | 12 mm greift 3,4 mm, 14 mm greift 5,4 mm in den Einsatz; höchstens 15 mm |
 | Rückdeckel → Eckdome oben | **M3 × 8** | 2 | höchstens 9 mm |
 | Gitterhalter → Gegenplatte | M3 × 16 | 2 | 6 mm Gewinde im Einsatz; bis M3 × 20 möglich |
-| Motor → Halter | M3 × 8 | 4 | das Gewinde im Motor ist nur etwa 4,5 mm tief |
+| Motor → Halter | M3 × 8 | 4 | das Gewinde im Motor ist nur etwa 4,5 mm tief; mit Sensorhalter die zwei vorderen **M3 × 10** |
 | Stellschrauben im Motorhalter | M3 × 10 oder 12 | 2 | drücken gegen die Blendenfront |
 | Deckel des Hauptplatinen-Gehäuses | **nur M3 × 10** | 4 | M3 × 12 stößt unten durch den Boden der Wanne; Köpfe sitzen etwa 19 mm tief, langer Inbus 2,5 mm nötig |
 | Gewindestifte in der Kappe | M3 × 6–8 | 2 | nur leicht anziehen |
@@ -506,6 +541,8 @@ Noch offen:
 - **Firmware: Stufen immer aus derselben Richtung anfahren**, weil Kappe und Zahnräder etwas Spiel haben.
 - **Firmware 1.1.1 am Ofen testen:** Kommt der Motor mit dem höheren Strom sicher von 3 nach 1?
 - **Feinabgleich im Alltag:** Position Stufe 7 und die Schritte je Stufe an den Markierungen nachstellen, falls eine Stufe nicht genau getroffen wird.
+- **Kappe v0.4 drucken** und aufsetzen.
+- **Winkelsensor einbauen und testen:** Firmware 1.3.0 ist fertig, aber noch nicht mit Sensor am Ofen getestet (der Sensor ist bestellt). Die Logik ist am PC simuliert ([`firmware/test/`](firmware/test)). Kompiliert und am Ofen erprobt ist 1.3.0 noch nicht.
 
 ---
 

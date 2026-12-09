@@ -2,7 +2,7 @@
 #  Heizungs-Knopf v2 – Firmware mit Wochenplan, Boost, Urlaub, Menü
 #  Hauptplatine: ESP32-C3-WROOM-02-N4 + TMC2209 (STEP/DIR, Strom per UART)
 #  Bedienteil:   2,42"-OLED SSD1309 (I2C 0x3C), Tasten PLUS/MINUS, SHT40 (0x44)
-#  Sensoren:     DS18B20 am Warmluftaustritt
+#  Sensoren:     DS18B20 am Warmluftaustritt, optional Winkelsensor AS5600 (0x36, J7)
 #  Referenz:     ohne Endschalter – der Motor fährt gegen den festen Anschlag 7
 #                des Knopfs (ab 1.1.1; vorher ✱). Richtung 7 braucht wenig Kraft.
 #                Der Stecker ENDSTOP (J4, GPIO5) bleibt frei.
@@ -11,7 +11,7 @@
 #  Eigenständig, ohne Home Assistant. Weboberfläche: heizung_ui.js
 #
 #  Menü (beide Tasten): Zeitplan, Boost, Urlaub, Referenzfahrt, Info, Exit.
-#  Info: 4 Seiten (Netzwerk, Firmware, System, Sensoren), +/- blättern, beide = zurück.
+#  Info: 5 Seiten (Netzwerk, Firmware, System, Sensoren, Winkel), +/- blättern, beide = zurück.
 #  Firmware-Version steht unter substitutions → version (bei Änderungen hochzählen).
 #
 #  DISPLAY: nach jeder Bedienung 60 s hell („Helligkeit“), dann gedimmt („Helligkeit
@@ -19,6 +19,22 @@
 #  „Display an von“ … „Display an bis“ gedimmt an statt auszugehen (z. B. tagsüber),
 #  ausserhalb geht es wie gewohnt aus. Fenster über Mitternacht ist möglich; von = bis
 #  heisst ganzer Tag.
+#
+#  WINKELSENSOR AS5600 (ab 1.3.0, optional): Magnet auf dem oberen Wellenende des Motors,
+#  Modul an J7 (GND · 3V3 · SCL · SDA). Ist kein Sensor angeschlossen, arbeitet die Firmware
+#  genau wie 1.2.0 (sie sucht nur alle 5 s kurz am I2C-Bus). Mit Sensor:
+#   - Die erste Referenzfahrt misst den Anschlag 7 mit dem Sensor (Kalibrierung) und lernt,
+#     wie herum der Sensor dreht. Sie hält am Anschlag an, sobald die Welle stillsteht.
+#   - Danach braucht ein Neustart keine Referenzfahrt mehr: Die Stellung kommt aus dem Sensor
+#     und der zuletzt gespeicherten Position. Die tägliche Referenzfahrt entfällt.
+#   - Drehen von Hand (Motor stromlos): sobald der Knopf 1,5 s ruhig steht, übernimmt die
+#     Firmware die Stellung als Stufe (nächstliegende) und gilt als manuell übersteuert,
+#     genau wie ein Tastendruck. Der Motor fährt dabei nicht nach.
+#   - Nach jeder Fahrt prüft sie, ob der Knopf angekommen ist (Schrittverlust an der schweren
+#     Stelle). Wenn nicht: Position korrigieren und bis zu zweimal nachfahren, sonst Hinweis
+#     „Motor blockiert?“ und Ruhe bis zur nächsten Änderung.
+#   - Achtung: Wird die Kappe abgezogen und der Knopf ohne sie gedreht, sieht der Sensor das
+#     nicht. Danach oder nach dem Umstecken der Kappe eine Referenzfahrt machen.
 #
 #  Dateien im selben Ordner:  heizung.yaml · heizung_logik.h · heizung_ui.js · secrets.yaml
 #
@@ -38,7 +54,7 @@
 
 substitutions:
   name: heizung
-  version: "1.2.0"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.3.0"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
   speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
   homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
@@ -65,7 +81,7 @@ esphome:
           then:
             - script.execute: test_start
           else:
-            - script.execute: homing
+            - script.execute: start_motor     # mit kalibriertem Winkelsensor ohne Referenzfahrt, sonst Referenzfahrt
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -143,9 +159,9 @@ time:
               id(neu_berechnen).execute();
               // Display-Zeitfenster: nur prüfen, wenn gerade niemand bedient
               if (!id(wake_display).is_running()) id(display_ruhe).execute();
-              // Tägliche Referenzfahrt
-              if (id(ref_taeglich).state && !id(testmodus).state && id(ui_mode) == 0 && !id(homing_laeuft) &&
-                  now.hour == id(ref_zeit).hour && now.minute == id(ref_zeit).minute) {
+              // Tägliche Referenzfahrt – nur ohne (kalibrierten) Winkelsensor
+              if (id(ref_taeglich).state && !id(as_aktiv) && !id(testmodus).state && id(ui_mode) == 0 &&
+                  !id(homing_laeuft) && now.hour == id(ref_zeit).hour && now.minute == id(ref_zeit).minute) {
                 id(homing).execute();
               }
 
@@ -188,7 +204,7 @@ globals:
   - id: ui_mode               # 0 = normal, 1 = Menü, 2 = Urlaub einstellen, 3 = Info
     type: int
     initial_value: "0"
-  - id: info_seite            # Info-Menü: 0 Netzwerk, 1 Firmware, 2 System, 3 Sensoren
+  - id: info_seite            # Info-Menü: 0 Netzwerk, 1 Firmware, 2 System, 3 Sensoren, 4 Winkel
     type: int
     initial_value: "0"
   - id: ref_letzte            # Unix-Zeit der letzten Referenzfahrt (0 = noch keine seit dem Start)
@@ -216,10 +232,86 @@ globals:
     type: std::string
     initial_value: '""'
 
+  # ---------- Winkelsensor AS5600 (ab 1.3.0) ----------
+  - id: as_status             # -1 ungeprüft, 0 nicht gefunden, 1 ok, 2 kein Magnet, 3 schwach, 4 zu nah
+    type: int
+    initial_value: "-1"
+  - id: as_raw                # letzter Rohwinkel 0 … 4095
+    type: int
+    initial_value: "0"
+  - id: as_summe              # fortlaufende Summe (Umdrehungen mitgezählt), 2,56 je Motorschritt
+    type: int32_t
+    initial_value: "0"
+  - id: as_gueltig            # as_summe wird gerade lückenlos mitgezählt
+    type: bool
+    initial_value: "false"
+  - id: as_aktiv              # Sensor da, Magnet ok, kalibriert -> wird für die Stellung benutzt
+    type: bool
+    initial_value: "false"
+  - id: as_boot_ok            # beim Start passte der Sensor zur gespeicherten Position
+    type: bool
+    initial_value: "false"
+  - id: as_null               # Sensorsumme am Anschlag 7 (Kalibrierung aus der Referenzfahrt)
+    type: int32_t
+    restore_value: true
+    initial_value: "0"
+  - id: as_dir                # +1 / -1: Drehrichtung des Sensors gegenüber „Richtung 1“, 0 = unbekannt
+    type: int
+    restore_value: true
+    initial_value: "0"
+  - id: as_kal                # Kalibrierung vorhanden
+    type: bool
+    restore_value: true
+    initial_value: "false"
+  - id: pos_gespeichert       # letzte Stellung in Schritten ab 7 (für den Start ohne Referenzfahrt)
+    type: int
+    restore_value: true
+    initial_value: "0"
+  - id: as_abw                # Sensor minus Motor in Schritten (Anzeige)
+    type: int
+    initial_value: "0"
+  - id: fahrt_aktiv           # eine Fahrt von motor_fahren läuft (danach Ankunft prüfen)
+    type: bool
+    initial_value: "false"
+  - id: fahrt_p0
+    type: int
+    initial_value: "0"
+  - id: fahrt_s0
+    type: int32_t
+    initial_value: "0"
+  - id: as_versuche           # Nachfahr-Versuche nach Schrittverlust
+    type: int
+    initial_value: "0"
+  - id: as_verluste           # Zähler seit dem Start: Ziel nicht erreicht (korrigiert)
+    type: int
+    initial_value: "0"
+  - id: hand_zaehler          # Zähler seit dem Start: von Hand gedreht
+    type: int
+    initial_value: "0"
+  - id: hand_aktiv            # Stellung kam von Hand: Motor fährt bis zur nächsten Änderung nicht nach
+    type: bool
+    initial_value: "false"
+  - id: as_blockiert          # Ziel trotz Nachfahren nicht erreicht: Ruhe bis zur nächsten Änderung
+    type: bool
+    initial_value: "false"
+  - id: as_ref_phase          # Referenzfahrt: 0 nein, 1 Richtung lernen, 2 Fahrt zum Anschlag 7
+    type: int
+    initial_value: "0"
+  - id: as_ref_t0
+    type: uint32_t
+    initial_value: "0"
+  - id: as_ref_s0
+    type: int32_t
+    initial_value: "0"
+  - id: as_anschlag           # Referenzfahrt: Welle steht still -> Anschlag 7 erreicht
+    type: bool
+    initial_value: "false"
+
 # ---------------------------------------------------------------------
 # Bus, Sensoren
 # ---------------------------------------------------------------------
 i2c:
+  id: bus_a
   sda: GPIO4
   scl: GPIO21
   frequency: 100kHz
@@ -297,6 +389,34 @@ sensor:
       - delta: 0.5
     web_server: {sorting_group_id: grp_test, sorting_weight: 2}
 
+  # Winkelsensor: Stellung laut Sensor (Schritte ab Anschlag 7), leer ohne kalibrierten Sensor
+  - platform: template
+    name: "Sensorposition"
+    unit_of_measurement: "Schritte"
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 5s
+    lambda: |-
+      if (!id(as_aktiv)) return NAN;
+      return hz::as_pos(id(as_summe), id(as_null), id(as_dir));
+    web_server: {sorting_group_id: grp_diag, sorting_weight: 4}
+
+  - platform: template
+    name: "Schrittverluste"
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 30s
+    lambda: return id(as_verluste);
+    web_server: {sorting_group_id: grp_diag, sorting_weight: 4}
+
+  - platform: template
+    name: "Von Hand gedreht"
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 30s
+    lambda: return id(hand_zaehler);
+    web_server: {sorting_group_id: grp_diag, sorting_weight: 4}
+
 text_sensor:
   # Maschinenlesbarer Gesamtzustand für die Weboberfläche (JSON)
   - platform: template
@@ -337,6 +457,17 @@ text_sensor:
     update_interval: 1h
     lambda: return std::string(hz::neustart_grund());
     web_server: {sorting_group_id: grp_diag, sorting_weight: 13}
+
+  - platform: template
+    name: "Winkelsensor"
+    entity_category: diagnostic
+    update_interval: 5s
+    lambda: |-
+      if (!id(as_sw).state) return std::string("aus");
+      std::string t = hz::as_status_text(id(as_status));
+      if (hz::as_nutzbar(id(as_status)) && !(id(as_kal) && id(as_dir) != 0)) t += ", Referenzfahrt nötig";
+      return t;
+    web_server: {sorting_group_id: grp_diag, sorting_weight: 3}
 
 binary_sensor:
   - platform: template
@@ -446,6 +577,197 @@ interval:
     then:
       - script.execute: status_senden
 
+  # Winkelsensor AS5600 (ab 1.3.0, optional), alle 20 ms.
+  # Ohne Sensor wird nur alle 5 s kurz am I2C-Bus nachgesehen – sonst passiert nichts,
+  # die Firmware arbeitet dann genau wie 1.2.0.
+  - interval: 20ms
+    then:
+      - lambda: |-
+          static uint32_t t_suche = 0, t_status = 0, t_snap = 0, t_ruhe = 0, t_ende = 0;
+          static int fehler = 0;
+          static int32_t snap = 0, s_ruhe = 0;
+          static bool erster = true;                 // erster gültiger Wert seit dem Start
+          const uint32_t ms = millis();
+          if (!id(as_sw).state) { id(as_aktiv) = false; id(as_gueltig) = false; return; }
+          auto *bus = id(bus_a);
+          auto lies = [&](uint8_t reg, uint8_t *b, size_t n) -> bool {
+            return bus->write_readv(hz::AS_ADR, &reg, 1, b, n) == i2c::ERROR_OK;
+          };
+
+          // ---- suchen: beim Start sofort, danach alle 5 s, solange nicht gefunden ----
+          if (id(as_status) <= hz::AS_FEHLT) {
+            if (id(as_status) == hz::AS_FEHLT && ms - t_suche < 5000) return;
+            t_suche = ms;
+            uint8_t st = 0;
+            if (!lies(hz::AS_REG_STATUS, &st, 1)) {
+              if (id(as_status) != hz::AS_FEHLT) ESP_LOGI("as5600", "Kein Winkelsensor gefunden – Betrieb ohne Sensor");
+              id(as_status) = hz::AS_FEHLT;
+              id(as_aktiv) = false;
+              id(as_gueltig) = false;
+              return;
+            }
+            id(as_status) = hz::as_status_aus_reg(st);
+            ESP_LOGI("as5600", "Winkelsensor gefunden: %s", hz::as_status_text(id(as_status)));
+            fehler = 0;
+            t_status = ms;
+          }
+
+          // ---- Magnet-Status jede Sekunde ----
+          if (ms - t_status >= 1000) {
+            t_status = ms;
+            uint8_t st = 0;
+            if (lies(hz::AS_REG_STATUS, &st, 1)) {
+              const int neu = hz::as_status_aus_reg(st);
+              if (neu != id(as_status)) ESP_LOGW("as5600", "Status: %s", hz::as_status_text(neu));
+              id(as_status) = neu;
+            }
+          }
+
+          // ---- Winkel lesen und Umdrehungen mitzählen ----
+          uint8_t b[2];
+          if (!lies(hz::AS_REG_RAW, b, 2)) {
+            if (++fehler >= 10) {
+              ESP_LOGW("as5600", "Winkelsensor antwortet nicht mehr");
+              id(as_status) = hz::AS_FEHLT;
+              id(as_aktiv) = false;
+              id(as_gueltig) = false;
+              t_suche = ms;
+              fehler = 0;
+            }
+            return;
+          }
+          fehler = 0;
+          if (!hz::as_nutzbar(id(as_status))) { id(as_aktiv) = false; id(as_gueltig) = false; return; }
+          const int raw = ((b[0] & 0x0F) << 8) | b[1];
+          const int sg = id(richtung_inv).state ? -1 : 1;
+          if (!id(as_gueltig)) {
+            // (wieder) anfangen zu zählen: die passende Motorumdrehung wählen
+            const bool kal = id(as_kal) && id(as_dir) != 0;
+            if (kal) {
+              const int p_ref = (id(homed) && !erster) ? -sg * id(knob).current_position : id(pos_gespeichert);
+              id(as_summe) = hz::as_rahmen(raw, id(as_null), id(as_dir), p_ref);
+              if (erster) {
+                const int p = hz::as_pos(id(as_summe), id(as_null), id(as_dir));
+                id(as_boot_ok) = abs(p - id(pos_gespeichert)) <= 300;
+                ESP_LOGI("as5600", "Start: Sensor %d, gespeichert %d Schritte ab 7 -> %s", p, id(pos_gespeichert),
+                         id(as_boot_ok) ? "übernommen, keine Referenzfahrt" : "Referenzfahrt nötig");
+              }
+            } else {
+              id(as_summe) = raw;
+            }
+            erster = false;
+            id(as_raw) = raw;
+            id(as_gueltig) = true;
+            id(as_aktiv) = kal;
+            return;
+          }
+          id(as_summe) += hz::as_wrap(raw - id(as_raw));
+          id(as_raw) = raw;
+          id(as_aktiv) = id(as_kal) && id(as_dir) != 0;
+
+          // ---- Referenzfahrt: Anschlag 7 erkennen, sobald die Welle stillsteht ----
+          if (id(homing_laeuft)) {
+            if (id(as_ref_phase) == 2) {
+              if (ms - id(as_ref_t0) < 800) { snap = id(as_summe); t_snap = ms; }      // Anlauf abwarten
+              else if (ms - t_snap >= 250) {
+                if (abs(id(as_summe) - snap) < 10) id(as_anschlag) = true;           // < 4 Schritte in 0,25 s
+                snap = id(as_summe);
+                t_snap = ms;
+              }
+            }
+            t_ruhe = 0;
+            t_ende = 0;
+            return;
+          }
+          if (id(testmodus).state || !id(homed) || !id(as_kal)) {
+            t_ruhe = 0;
+            t_ende = 0;
+            id(fahrt_aktiv) = false;
+            return;
+          }
+
+          int p_s = hz::as_pos(id(as_summe), id(as_null), id(as_dir));    // Stellung laut Sensor
+          const int p_m = -sg * id(knob).current_position;                   // Stellung laut Motor
+          const int schwelle = (int) lroundf(id(cfg_as_schwelle).state * ${schritte_pro_grad});
+          id(as_abw) = p_s - p_m;
+          if (!id(knob).has_reached_target()) { t_ende = 0; t_ruhe = 0; return; }   // Motor fährt
+
+          // ---- nach jeder Fahrt: ist der Knopf angekommen? (Schrittverlust) ----
+          if (id(fahrt_aktiv)) {
+            if (t_ende == 0) { t_ende = ms; return; }
+            if (ms - t_ende < 400) return;                                       // ausschwingen lassen
+            t_ende = 0;
+            id(fahrt_aktiv) = false;
+            const int dp = p_m - id(fahrt_p0);
+            const int32_t ds = id(as_summe) - id(fahrt_s0);
+            const bool dir_bekannt = id(as_dir) != 0;
+            // Drehrichtung des Sensors prüfen bzw. lernen (falls die Referenzfahrt sie nicht lernen konnte)
+            if (abs(dp) >= 150 && abs(ds) > (int32_t) (abs(dp) * hz::AS_PRO_SCHRITT / 2)) {
+              const int d = ((dp > 0) == (ds > 0)) ? 1 : -1;
+              if (d != id(as_dir)) {
+                ESP_LOGW("as5600", "Drehrichtung des Sensors korrigiert: %d", d);
+                id(as_dir) = d;
+                p_s = hz::as_pos(id(as_summe), id(as_null), id(as_dir));
+              }
+            }
+            if (!dir_bekannt) return;          // erst ab jetzt prüfen
+            const int abw = p_s - p_m;
+            id(as_abw) = abw;
+            if (abs(abw) > schwelle && id(cfg_as_korr).state) {
+              id(as_verluste) += 1;
+              ESP_LOGW("as5600", "Ziel nicht erreicht: Motor %d, Sensor %d Schritte ab 7 (Versuch %d)", p_m, p_s,
+                       id(as_versuche) + 1);
+              id(knob).report_position(-sg * p_s);
+              id(knob).set_target(-sg * p_s);
+              if (id(as_versuche) < 2) {
+                id(as_versuche) += 1;
+                id(motor_fahren).execute();
+                // nachfahren mit halbem Tempo (mehr Kraft an der schweren Stelle)
+                id(knob).set_max_speed(std::max(50.0f, id(cfg_tempo_runter).state * 0.5f));
+              } else {
+                id(as_versuche) = 0;
+                id(as_blockiert) = true;              // nicht dauernd weiter rattern
+                id(zeige_hinweis).execute("Motor blockiert?", "Stufe nicht erreicht");
+                id(status_senden).execute();
+              }
+            } else {
+              id(as_versuche) = 0;
+              if (abs(p_m - id(pos_gespeichert)) > 2) id(pos_gespeichert) = p_m;
+            }
+            return;
+          }
+
+          // ---- Stillstand: wurde der Knopf von Hand gedreht? ----
+          if (id(as_dir) == 0) return;               // Drehrichtung noch unbekannt
+          if (abs(p_s - p_m) <= schwelle) {
+            t_ruhe = 0;
+            if (abs(p_m - id(pos_gespeichert)) > 2) id(pos_gespeichert) = p_m;   // für den nächsten Start
+            return;
+          }
+          if (!id(cfg_as_hand).state) return;
+          if (t_ruhe == 0 || abs(id(as_summe) - s_ruhe) > 6) {     // dreht noch
+            t_ruhe = ms;
+            s_ruhe = id(as_summe);
+            return;
+          }
+          if (ms - t_ruhe < 1500) return;                         // erst übernehmen, wenn 1,5 s ruhig
+          t_ruhe = 0;
+          id(knob).report_position(-sg * p_s);
+          id(knob).set_target(-sg * p_s);
+          const int s = hz::stufe_aus_position(p_s, (int) id(cfg_p7).state, (int) id(cfg_schritte).state);
+          id(hand_zaehler) += 1;
+          ESP_LOGI("as5600", "Von Hand gedreht: %d Schritte ab 7 -> Stufe %d", p_s, s);
+          // wie ein Tastendruck: Boost endet, Übersteuerung bis zum nächsten Planwechsel
+          id(boost_ende) = 0;
+          id(basis) = s;
+          id(manuell) = (id(urlaub_ende) != 0) || (id(zeitplan).state && hz::hat_plan());
+          id(stufe) = s;                   // schon setzen: neu_berechnen sieht dann keine Änderung
+          id(hand_aktiv) = true;           // Motor fährt nicht auf die genaue Stufenposition nach
+          id(as_blockiert) = false;
+          id(pos_gespeichert) = p_s;
+          id(neu_berechnen).execute();
+          id(zeige_hinweis).execute("Von Hand gedreht", "Stufe " + std::to_string(s));
+
 # ---------------------------------------------------------------------
 # Skripte
 # ---------------------------------------------------------------------
@@ -490,6 +812,10 @@ script:
           if (neu < hz::STUFE_MIN) neu = hz::STUFE_MIN;
           if (neu > 7) neu = 7;
           const bool geaendert = (neu != id(stufe));
+          if (geaendert) {                 // neue Stufe: Handstellung bzw. Blockade gelten nicht mehr
+            id(hand_aktiv) = false;
+            id(as_blockiert) = false;
+          }
           id(stufe) = neu;
           if (geaendert || !id(stufe_num).has_state() || (int) id(stufe_num).state != neu)
             id(stufe_num).publish_state(neu);
@@ -504,6 +830,7 @@ script:
       - lambda: |-
           if (id(testmodus).state) return;          // im Testmodus nur von Hand
           if (!id(homed) || id(homing_laeuft)) return;
+          if (id(hand_aktiv) || id(as_blockiert)) return;   // Stellung von Hand bzw. blockiert: bis zur nächsten Änderung ruhen
           const int sg = id(richtung_inv).state ? -1 : 1;
           const int t = hz::schritte_fuer_stufe(id(stufe), (int) id(cfg_p7).state,
                                                 (int) id(cfg_schritte).state, (int) id(cfg_max).state);
@@ -513,6 +840,10 @@ script:
           const bool runter = t > jetzt;                               // Richtung 1 = schwer
           id(knob).set_max_speed(runter ? id(cfg_tempo_runter).state : id(cfg_tempo_hoch).state);
           id(knob).set_target(ziel);
+          // für die Ankunftsprüfung mit dem Winkelsensor
+          id(fahrt_aktiv) = true;
+          id(fahrt_p0) = jetzt;
+          id(fahrt_s0) = id(as_summe);
 
   # Stufe von Hand (Tasten oder Web)
   - id: manuell_setzen
@@ -523,11 +854,15 @@ script:
           int s = neue_stufe;
           if (s < hz::STUFE_MIN) s = hz::STUFE_MIN;
           if (s > 7) s = 7;
+          id(hand_aktiv) = false;                   // Taste/Web: genau auf die Stufenposition fahren
+          id(as_blockiert) = false;
+          id(as_versuche) = 0;
           id(boost_ende) = 0;                       // Handeingriff beendet den Boost
           id(basis) = s;
           // Übersteuerung merken, wenn sonst Plan oder Urlaub die Stufe vorgeben würde
           id(manuell) = (id(urlaub_ende) != 0) || (id(zeitplan).state && hz::hat_plan());
           id(neu_berechnen).execute();
+          id(motor_fahren).execute();               // auch bei gleicher Stufe (nach Handstellung) ausrichten
 
   - id: boost_start
     parameters:
@@ -581,14 +916,18 @@ script:
               ns = s;
             }
           }
-          char b[256];
+          // as: Winkelsensor (-2 aus, -1 ungeprüft, 0 fehlt, 1 ok, 2 kein Magnet, 3 schwach, 4 zu nah)
+          // ak: Sensor kalibriert und benutzt, hd: Stellung von Hand, bl: Motor blockiert
+          char b[320];
           snprintf(b, sizeof(b),
                    "{\"s\":%d,\"b\":%d,\"zp\":%d,\"ov\":%d,\"be\":%u,\"ue\":%u,\"t\":%u,\"h\":%d,\"hl\":%d,\"hf\":%d,"
-                   "\"tu\":%d,\"tm\":%d,\"nd\":\"%s\",\"nt\":\"%s\",\"ns\":%d}",
+                   "\"tu\":%d,\"tm\":%d,\"nd\":\"%s\",\"nt\":\"%s\",\"ns\":%d,\"as\":%d,\"ak\":%d,\"hd\":%d,\"bl\":%d}",
                    id(stufe), id(basis), id(zeitplan).state ? 1 : 0, id(manuell) ? 1 : 0,
                    (unsigned) id(boost_ende), (unsigned) id(urlaub_ende),
                    (unsigned) (zeit_ok ? now.timestamp : 0), id(homed) ? 1 : 0, id(homing_laeuft) ? 1 : 0,
-                   id(homing_fehler) ? 1 : 0, id(tmc_status), id(testmodus).state ? 1 : 0, nd, nt, ns);
+                   id(homing_fehler) ? 1 : 0, id(tmc_status), id(testmodus).state ? 1 : 0, nd, nt, ns,
+                   id(as_sw).state ? id(as_status) : -2, id(as_aktiv) ? 1 : 0, id(hand_aktiv) ? 1 : 0,
+                   id(as_blockiert) ? 1 : 0);
           id(status_ts).publish_state(b);
 
   # Motorstrom über UART einstellen, in mA (interne Referenz, R9 spielt keine Rolle mehr).
@@ -636,11 +975,47 @@ script:
                            id(spread_sw).state ? "SpreadCycle" : "StealthChop");
           else ESP_LOGW("tmc", "Treiber antwortet nicht über UART (12 V da?), Strom bleibt bei ca. 0,7 A (VREF)");
 
+  # Start nach dem Einschalten (ab 1.3.0): Mit kalibriertem Winkelsensor, der zur gespeicherten
+  # Position passt, wird die Stellung direkt übernommen – keine Referenzfahrt, der Ofen springt
+  # nicht kurz auf 7. Ohne Sensor (oder wenn etwas nicht passt) wie bisher die Referenzfahrt.
+  - id: start_motor
+    then:
+      - wait_until:
+          condition:
+            lambda: return !id(as_sw).state || id(as_status) == hz::AS_FEHLT || id(as_status) == hz::AS_KEIN_MAGNET || id(as_gueltig);
+          timeout: 3s
+      - if:
+          condition:
+            lambda: return id(as_sw).state && id(as_boot_ok) && id(as_aktiv);
+          then:
+            - lambda: |-
+                const int sg = id(richtung_inv).state ? -1 : 1;
+                const int p = hz::as_pos(id(as_summe), id(as_null), id(as_dir));
+                id(knob).report_position(-sg * p);
+                id(knob).set_target(-sg * p);
+                id(knob).set_max_speed(${speed});
+                id(homed) = true;
+                id(homing_fehler) = false;
+                ESP_LOGI("as5600", "Start ohne Referenzfahrt: Knopf bei %d Schritten ab Anschlag 7", p);
+            - script.execute:
+                id: tmc_strom
+                ma: !lambda "return (int) id(cfg_strom).state;"
+            - script.wait: tmc_strom
+            - lambda: |-
+                if (id(tmc_status) != 1) id(zeige_hinweis).execute("Treiber-UART?", "Strom nur 0,7 A");
+                id(motor_fahren).execute();
+                id(status_senden).execute();
+          else:
+            - script.execute: homing
+
   # Referenzfahrt ohne Endschalter (ab 1.1.1 gegen Anschlag 7): Richtung 7 fahren, und zwar
   # weiter als der ganze Drehbereich. Richtung 7 ist die leichte Richtung, die schwere Stelle
   # zwischen 3 und 1 liegt nicht im Weg. Am Anschlag 7 bleibt der Knopf stehen und der Motor
   # rutscht durch (Rattern, gewollt). Danach gilt: Position 0 = Anschlag 7.
   # Der Ofen steht dabei kurz auf 7.
+  # Mit Winkelsensor (ab 1.3.0): zuerst 150 Schritte Richtung 1, um die Drehrichtung des Sensors
+  # zu lernen; dann Richtung 7. Steht die Welle still, ist der Anschlag erreicht: anhalten (kaum
+  # Rattern) und den Sensorwert als Nullpunkt speichern (Kalibrierung).
   - id: homing
     mode: single
     then:
@@ -659,20 +1034,60 @@ script:
           id(homed) = false;
           id(homing_fehler) = false;
           id(homing_laeuft) = true;
+          id(hand_aktiv) = false;
+          id(as_blockiert) = false;
+          id(fahrt_aktiv) = false;
+          id(as_versuche) = 0;
+          id(as_anschlag) = false;
+          id(as_ref_phase) = 0;
           id(status_senden).execute();
       - script.execute:
           id: tmc_strom
           ma: !lambda "return (int) id(cfg_ref_strom).state;"
       - script.wait: tmc_strom
+      # Winkelsensor: Drehrichtung lernen (kurz Richtung 1)
+      - if:
+          condition:
+            lambda: return id(as_sw).state && id(as_gueltig) && hz::as_nutzbar(id(as_status));
+          then:
+            - lambda: |-
+                const int sg = id(richtung_inv).state ? -1 : 1;
+                id(as_ref_phase) = 1;
+                id(as_ref_s0) = id(as_summe);
+                id(knob).set_max_speed(${homing_speed});
+                id(knob).report_position(0);
+                id(knob).set_target(-sg * 150);
+            - wait_until:
+                condition:
+                  lambda: return id(knob).has_reached_target();
+                timeout: 5s
+            - delay: 200ms
+            - lambda: |-
+                const int32_t ds = id(as_summe) - id(as_ref_s0);
+                if (abs(ds) > 190) {                         // mindestens die Hälfte der erwarteten 384
+                  const int d = ds > 0 ? 1 : -1;
+                  if (d != id(as_dir)) ESP_LOGI("as5600", "Drehrichtung des Sensors: %d", d);
+                  id(as_dir) = d;
+                } else {
+                  ESP_LOGW("as5600", "Drehrichtung nicht erkannt (Welle bewegt sich nicht?), bleibt %d", id(as_dir));
+                }
       - lambda: |-
           const int sg = id(richtung_inv).state ? -1 : 1;
           id(knob).set_max_speed(${homing_speed});
           id(knob).report_position(0);
           id(knob).set_target(sg * ${homing_weg});
+          id(as_anschlag) = false;
+          id(as_ref_t0) = millis();
+          id(as_ref_phase) = 2;
       - wait_until:
           condition:
-            lambda: return id(knob).has_reached_target();
+            lambda: return id(knob).has_reached_target() || id(as_anschlag);
           timeout: 60s
+      - lambda: |-
+          if (id(as_anschlag) && !id(knob).has_reached_target()) {
+            id(knob).set_target(id(knob).current_position);      // anhalten
+            ESP_LOGI("as5600", "Anschlag 7 vom Winkelsensor erkannt");
+          }
       - delay: 300ms
       - lambda: |-
           const bool fertig = id(knob).has_reached_target();
@@ -682,8 +1097,17 @@ script:
           id(homed) = fertig;
           id(homing_fehler) = !fertig;
           id(homing_laeuft) = false;
+          id(as_ref_phase) = 0;
           auto jetzt = id(uhr).now();
           id(ref_letzte) = jetzt.is_valid() ? (uint32_t) jetzt.timestamp : 1;   // 1 = gelaufen, Uhrzeit unbekannt
+          // Winkelsensor kalibrieren: Sensorwert am Anschlag 7 = Nullpunkt
+          if (fertig && id(as_sw).state && id(as_gueltig) && hz::as_nutzbar(id(as_status))) {
+            id(as_null) = id(as_summe);
+            id(as_kal) = true;
+            id(pos_gespeichert) = 0;
+            ESP_LOGI("as5600", "Kalibriert: Nullpunkt %d, Richtung %d%s", (int) id(as_null), id(as_dir),
+                     id(as_dir) == 0 ? " (wird bei der nächsten Fahrt gelernt)" : "");
+          }
       - script.execute:
           id: tmc_strom
           ma: !lambda "return (int) id(cfg_strom).state;"
@@ -706,6 +1130,9 @@ script:
       - lambda: |-
           id(homed) = false;
           id(homing_fehler) = false;
+          id(fahrt_aktiv) = false;
+          id(hand_aktiv) = false;
+          id(as_blockiert) = false;
           id(knob).set_target(id(knob).current_position);
           id(knob).report_position(0);
           id(knob).set_target(0);
@@ -855,8 +1282,8 @@ script:
             }
 
           } else if (id(ui_mode) == 3) {            // Info: +/- blättern, beide = zurück ins Menü
-            if (k == 1) id(info_seite) = (id(info_seite) + 3) % 4;
-            else if (k == 2) id(info_seite) = (id(info_seite) + 1) % 4;
+            if (k == 1) id(info_seite) = (id(info_seite) + 4) % 5;
+            else if (k == 2) id(info_seite) = (id(info_seite) + 1) % 5;
             else id(ui_mode) = 1;
 
           } else {                                  // Urlaub einstellen
@@ -1057,6 +1484,22 @@ number:
     initial_value: 800          # genug für den leichten Weg Richtung 7, am Anschlag rutscht der Motor durch
     web_server: {sorting_group_id: grp_einst, sorting_weight: 16}
 
+  # Winkelsensor: ab dieser Abweichung (Grad am Knopf) gilt der Knopf als von Hand gedreht
+  # bzw. nach einer Fahrt als nicht angekommen. Unter ca. 3° liegt das Spiel von Kappe und Getriebe.
+  - platform: template
+    id: cfg_as_schwelle
+    name: "Hand Schwelle"
+    entity_category: config
+    unit_of_measurement: "°"
+    mode: box
+    min_value: 2
+    max_value: 20
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 4
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 26}
+
   # ---------- Motortest ----------
   # Absolut fahren in % von „Grenze Richtung 1“, gezählt ab dem Nullpunkt des Testmodus (+ = wärmer)
   - platform: template
@@ -1253,6 +1696,38 @@ switch:
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
     web_server: {sorting_group_id: grp_einst, sorting_weight: 21}
+
+  # Winkelsensor AS5600 benutzen (ohne angeschlossenen Sensor ohne Wirkung)
+  - platform: template
+    id: as_sw
+    name: "Winkelsensor"
+    icon: mdi:magnet
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_off:
+      - lambda: |-
+          id(as_aktiv) = false;
+          id(as_gueltig) = false;
+          id(hand_aktiv) = false;
+          id(as_blockiert) = false;
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 25}
+
+  - platform: template
+    id: cfg_as_hand
+    name: "Hand erkennen"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 27}
+
+  - platform: template
+    id: cfg_as_korr
+    name: "Schrittverlust korrigieren"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 28}
 
   - platform: template
     id: disp_dauer
@@ -1540,11 +2015,11 @@ display:
         return;
       }
 
-      // ---------- Info (4 Seiten, +/- blättern) ----------
+      // ---------- Info (5 Seiten, +/- blättern) ----------
       if (id(ui_mode) == 3) {
-        static const char *const titel[4] = {"Netzwerk", "Firmware", "System", "Sensoren"};
+        static const char *const titel[5] = {"Netzwerk", "Firmware", "System", "Sensoren", "Winkel"};
         const int s = id(info_seite);
-        it.printf(0, 0, id(f_mini), "INFO %d/4", s + 1);
+        it.printf(0, 0, id(f_mini), "INFO %d/5", s + 1);
         it.print(127, 0, id(f_mini), TextAlign::TOP_RIGHT, titel[s]);
         it.horizontal_line(0, 11, 128);
         auto zeile = [&](int n, const char *links, const std::string &rechts) {
@@ -1580,14 +2055,14 @@ display:
           std::string ref;
           if (id(testmodus).state) ref = "Testmodus";
           else if (id(homing_laeuft)) ref = "läuft";
-          else if (id(ref_letzte) == 0) ref = "noch keine";
+          else if (id(ref_letzte) == 0) ref = id(homed) ? "Sensor" : "noch keine";
           else {
             ref = (id(ref_letzte) > 1) ? hz::fmt_datum(id(ref_letzte), false) + " " + hz::fmt_zeit(id(ref_letzte)) + " " : "";
             ref += id(homing_fehler) ? "Fehler" : "ok";
           }
           zeile(3, "Referenz", ref);
           zeile(4, "Uhrzeit", zeit_ok ? "synchron" : "fehlt");
-        } else {
+        } else if (s == 3) {
           if (id(ofentemp).has_state() && !std::isnan(id(ofentemp).state))
             snprintf(b, sizeof(b), "%.0f°  Brenner %s", id(ofentemp).state, id(brenner).state ? "an" : "aus");
           else
@@ -1600,6 +2075,22 @@ display:
           zeile(2, "Motor", std::string(b) + " ab 7");
           zeile(3, "SHT40", id(raumtemp).has_state() && !std::isnan(id(raumtemp).state) ? "ok" : "fehlt");
           zeile(4, "DS18B20", id(ofentemp).has_state() && !std::isnan(id(ofentemp).state) ? "ok" : "fehlt");
+        } else {
+          // Winkelsensor AS5600
+          zeile(0, "Sensor", id(as_sw).state ? std::string(hz::as_status_text(id(as_status))) : std::string("aus"));
+          if (id(as_aktiv)) {
+            snprintf(b, sizeof(b), "%d ab 7", hz::as_pos(id(as_summe), id(as_null), id(as_dir)));
+            zeile(1, "Position", b);
+            snprintf(b, sizeof(b), "%+d Schritte", id(as_abw));
+            zeile(2, "Abweichung", b);
+          } else {
+            zeile(1, "Kalibriert", (id(as_kal) && id(as_dir) != 0) ? "ja" : "nein");
+            zeile(2, "Position", "-");
+          }
+          snprintf(b, sizeof(b), "%d", id(hand_zaehler));
+          zeile(3, "Von Hand", b);
+          snprintf(b, sizeof(b), "%d", id(as_verluste));
+          zeile(4, "Nachgefahren", b);
         }
         return;
       }
@@ -1670,6 +2161,7 @@ display:
       }
       if (id(homing_laeuft)) { it.print(0, y, id(f_klein), TextAlign::BASELINE_LEFT, "Referenzfahrt…"); return; }
       if (id(homing_fehler)) { it.print(0, y, id(f_klein), TextAlign::BASELINE_LEFT, "Referenz?"); return; }
+      if (id(as_blockiert)) { it.print(0, y, id(f_klein), TextAlign::BASELINE_LEFT, "Motor blockiert?"); return; }
 
       if (id(boost_ende) != 0) {                    // Flamme
         it.filled_circle(5, 59, 3);
@@ -1709,7 +2201,7 @@ display:
       else snprintf(s2, sizeof(s2), "%d", ns);
       if (id(manuell)) {
         it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "%s > %s", z, s2);
-        it.print(127, y, id(f_mini), TextAlign::BASELINE_RIGHT, "manuell");
+        it.print(127, y, id(f_mini), TextAlign::BASELINE_RIGHT, id(hand_aktiv) ? "von Hand" : "manuell");
       } else if (nv > 0) {
         it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "%s > Stufe %s", z, s2);
       } else {
