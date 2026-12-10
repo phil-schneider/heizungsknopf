@@ -44,7 +44,7 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 | Winkelsensor AS5600 (optional) | 🔄 Druckteile v0.4b und Firmware fertig, Sensor bestellt, noch nicht eingebaut |
 | Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
-| Firmware | ✅ Version 1.3.1: Referenzfahrt gegen den Anschlag 7, Stufen 1–7, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche, Display-Zeitfenster und stärkeres Dimmen, optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
+| Firmware | ✅ Version 1.4.0: Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche, Display-Zeitfenster und stärkeres Dimmen, optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
 | Zusammenbau | ✅ fertig |
 | Test der Hardware | ✅ alles funktioniert |
 
@@ -241,6 +241,8 @@ Ab Firmware 1.1.1 stellt die Firmware den Motorstrom über die UART-Verbindung e
 
 ![Alle Display-Ansichten](bilder/display_ansichten.png)
 
+*Die Bilder zeigen den Stand vor Firmware 1.4.0 (mit Balken, ohne halbe Stufen).*
+
 Die Bilder sind aus der Display-Programmierung der Firmware nachgebildet, mit derselben Schrift und denselben Positionen. Das echte Display kann je nach Modell etwas anders wirken.
 
 Das Gehäuse des Bedienteils wird an die **Gittertür vor dem Ofen** geklemmt: Eine Gegenplatte kommt hinter das Gitter, der Gitterhalter davor, zwei Schrauben ziehen beide zusammen. Danach schiebt man das Gehäuse von oben auf eine Schiene (Schwalbenschwanz) am Halter. Zum Abnehmen zieht man es einfach nach oben ab.
@@ -330,7 +332,8 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 **Was sie kann:**
 
 - **Stufen 1 bis 7.** ✱ (nur Zündflamme) fährt die Firmware ab Version 1.1.1 nicht mehr an.
-- **Wochenplan:** pro Wochentag bis zu 6 Wechsel, eingetragen als Text, z. B. `06:00=5 08:30=2 17:00=5 22:30=1` (Uhrzeit = Stufe).
+- **Halbe Stufen (ab 1.4.0):** Neben 1 bis 7 auch 1½ bis 6½. Am Display steht das ½ als kleiner Bruch neben der Stufe, im Browser gibt es einen Regler in halben Schritten mit − und +. Die Tasten am Bedienteil schalten je eine halbe Stufe. Eine halbe Stufe ist die halbe „Schritte je Stufe“.
+- **Wochenplan:** pro Wochentag bis zu 6 Wechsel, eingetragen als Text, z. B. `06:00=5 08:30=2 17:00=5.5 22:30=1` (Uhrzeit = Stufe, halbe Stufen mit Punkt).
 - **Manuell übersteuern** mit + / − am Bedienteil oder im Browser. Das gilt bis zum nächsten Eintrag im Plan.
 - **Boost:** für eine einstellbare Dauer auf eine einstellbare Stufe (im Browser auch „+30 Minuten“).
 - **Urlaub:** eine eigene, meist niedrige Stufe für eine Anzahl Tage; ab einer einstellbaren Uhrzeit am Rückkehrtag wird wieder normal geheizt.
@@ -358,6 +361,7 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 | 1.1.1 | 09.12.2026 | Abhilfe, weil der Knopf Richtung 1 schwergängig ist (Motor blieb zwischen 3 und 1 stehen und ratterte, die Referenzfahrt setzte dort einen falschen Nullpunkt): **Referenzfahrt jetzt gegen den Anschlag 7** (leichte Richtung). **Stufen nur noch 1–7**, ✱ wird nicht mehr angefahren (alte Planeinträge `=0` gelten als 1). **Motorstrom per UART** in mA statt über den Widerstand R9 („Strom Fahren“ 1100 mA, „Strom Referenz“ und „Strom Test“ 800 mA, höchstens 1400 mA). Schalter **SpreadCycle** (mehr Kraft). Getrenntes Tempo: **„Tempo hoch“** 300 und **„Tempo runter“** 150 Schritte/s. Neue Mechanik-Werte ab Anschlag 7: „Position Stufe 7“, „Schritte je Stufe“, „Grenze Richtung 1“. |
 | 1.2.0 | 09.12.2026 | **Display gedimmt anlassen:** Schalter „Display gedimmt an“ mit Zeitfenster („Display an von“ / „bis“, auch über Mitternacht), einstellbare „Helligkeit gedimmt“. Ist das Display gedimmt an, wirkt schon der erste Tastendruck. |
 | **1.3.0** | 09.12.2026 | **Optionaler Winkelsensor AS5600** (J7): Drehen von Hand erkennen und als Stufe übernehmen, Ankunftsprüfung nach jeder Fahrt mit Nachfahren und Meldung „Motor blockiert?“, Referenzfahrt hält am Anschlag an und kalibriert den Sensor, danach Start ohne Referenzfahrt und keine tägliche Referenzfahrt mehr. Neue Info-Seite „Winkel“, Einstellungen und Diagnose im Web. Ohne Sensor verhält sich 1.3.0 wie 1.2.0. |
+| **1.4.0** | 10.12.2026 | **Halbe Stufen** (1½ … 6½) überall: Wochenplan (`17:00=3.5`), Tasten (+/− je ½), Boost- und Urlaubsstufe, Handbedienung mit Winkelsensor. **Display:** ½ als Bruch neben der grossen Stufe, die Balken entfallen. **Weboberfläche:** Regler in halben Stufen mit − und + statt der 7 Knöpfe; Tagesplan und Urlaub in halben Schritten. |
 | **1.3.1** | 10.12.2026 | **Stärker dimmen:** Im gedimmten Zustand verkürzt die Firmware zusätzlich die Vorladezeit der OLED-Pixel (neue Einstellung „Vorladung gedimmt“, 1–15, Standard 2), weil der Kontrast allein kaum sichtbar dimmt. „Helligkeit gedimmt“ geht jetzt ab 0 %. Beim Aufwecken gilt wieder die volle Vorladung. |
 
 **Beim Update beachten:**
@@ -365,11 +369,14 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 - **Von 1.1.0 oder älter auf 1.1.1 oder neuer:** Die Mechanik-Werte zählen jetzt ab dem Anschlag 7 und haben neue Namen. Alte Werte werden nicht übernommen, es gelten die Startwerte (Position Stufe 7 30, Schritte je Stufe 211, Grenze Richtung 1 1500). Danach einmal [abgleichen](#schritt-6-firmware-aufspielen). Ein Planeintrag mit Stufe ✱ (`=0`) wird als Stufe 1 gefahren.
 - **Auf 1.2.0:** nichts zu tun; „Display gedimmt an“ ist zuerst aus.
 - **Auf 1.3.0:** nichts zu tun, solange kein Winkelsensor angeschlossen ist. Nach dem Einbau des Sensors einmal eine Referenzfahrt starten (Menü oder Web), damit er kalibriert wird.
+- **Auf 1.4.0:** Die gerade gültige Stufe wird intern neu gespeichert (in halben Stufen). Nach dem Update gilt deshalb einmal die Stufe aus dem Wochenplan; eine Übersteuerung von Hand muss man gegebenenfalls neu setzen. Wochenplan, Boost- und Urlaubsstufe bleiben erhalten.
 - **Auf 1.3.1:** nichts zu tun. Gedimmt ist das Display jetzt deutlich dunkler; wem das zu dunkel ist oder wenn es flackert, „Vorladung gedimmt“ erhöhen (15 = wie vorher).
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
 
 ![Screenshots der Weboberfläche](bilder/weboberflaeche.jpg)
+
+*Stand vor Firmware 1.4.0: Seit 1.4.0 wählt man die Stufe mit einem Regler in halben Schritten.*
 
 Die Screenshots sind mit der echten Weboberfläche aus `firmware/heizung_ui.js` aufgenommen, aber mit simulierten Gerätedaten (entstanden, bevor die Hardware lief). Ist das Handy auf helles Design eingestellt, erscheint die Oberfläche hell.
 

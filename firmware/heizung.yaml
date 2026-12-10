@@ -42,6 +42,8 @@
 #  Dateien im selben Ordner:  heizung.yaml · heizung_logik.h · heizung_ui.js · secrets.yaml
 #
 #  Stufen 1 … 7 (ab 1.1.1 ohne ✱; alte Planeinträge „=0“ gelten als 1).
+#  Ab 1.4.0 auch halbe Stufen (1½ … 6½): intern in Halbstufen gezählt (Stufe × 2, also 2 … 14),
+#  im Wochenplan als „17:00=3.5“, im Web und am Display als „3½“. Tasten +/− = halbe Stufe.
 #  Die Mechanik-Werte (Position Stufe 7, Schritte je Stufe, Grenze, Richtung, Tempo,
 #  Ströme) werden im Web unter „Einstellungen“ eingetragen – kein Neu-Flashen nötig.
 #  Positionen in Schritten ab Anschlag 7, gezählt Richtung 1.
@@ -57,7 +59,7 @@
 
 substitutions:
   name: heizung
-  version: "1.3.1"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.4.0"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
   speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
   homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
@@ -172,14 +174,16 @@ time:
 # Zustände
 # ---------------------------------------------------------------------
 globals:
-  - id: basis                 # Stufe aus Plan / Hand / Urlaub (ohne Boost)
+  # Ab 1.4.0 in Halbstufen (Stufe × 2: 2 … 14) und mit neuen Namen, damit gespeicherte
+  # ganze Stufen aus älteren Versionen nicht als Halbstufen gelesen werden.
+  - id: basis_hs              # Stufe aus Plan / Hand / Urlaub (ohne Boost)
     type: int
     restore_value: true
-    initial_value: "1"
-  - id: stufe                 # tatsächlich angefahrene Stufe
+    initial_value: "2"
+  - id: stufe_hs              # tatsächlich angefahrene Stufe
     type: int
     restore_value: true
-    initial_value: "1"
+    initial_value: "2"
   - id: manuell               # von Hand übersteuert bis zum nächsten Wechsel
     type: bool
     restore_value: true
@@ -759,17 +763,17 @@ interval:
           id(knob).set_target(-sg * p_s);
           const int s = hz::stufe_aus_position(p_s, (int) id(cfg_p7).state, (int) id(cfg_schritte).state);
           id(hand_zaehler) += 1;
-          ESP_LOGI("as5600", "Von Hand gedreht: %d Schritte ab 7 -> Stufe %d", p_s, s);
+          ESP_LOGI("as5600", "Von Hand gedreht: %d Schritte ab 7 -> Stufe %s", p_s, hz::hs_text(s).c_str());
           // wie ein Tastendruck: Boost endet, Übersteuerung bis zum nächsten Planwechsel
           id(boost_ende) = 0;
-          id(basis) = s;
+          id(basis_hs) = s;
           id(manuell) = (id(urlaub_ende) != 0) || (id(zeitplan).state && hz::hat_plan());
-          id(stufe) = s;                   // schon setzen: neu_berechnen sieht dann keine Änderung
+          id(stufe_hs) = s;                // schon setzen: neu_berechnen sieht dann keine Änderung
           id(hand_aktiv) = true;           // Motor fährt nicht auf die genaue Stufenposition nach
           id(as_blockiert) = false;
           id(pos_gespeichert) = p_s;
           id(neu_berechnen).execute();
-          id(zeige_hinweis).execute("Von Hand gedreht", "Stufe " + std::to_string(s));
+          id(zeige_hinweis).execute("Von Hand gedreht", "Stufe " + hz::hs_text(s));
 
 # ---------------------------------------------------------------------
 # Skripte
@@ -805,23 +809,22 @@ script:
 
           if (!id(manuell)) {
             if (id(urlaub_ende) != 0) {
-              id(basis) = (int) id(cfg_urlaub_stufe).state;
+              id(basis_hs) = hz::hs_aus_stufe(id(cfg_urlaub_stufe).state);
             } else if (id(zeitplan).state && zeit_ok) {
               int l = hz::stufe_um(hz::wtag_mo0(now.day_of_week), now.hour * 60 + now.minute);
-              if (l >= 0) id(basis) = l;
+              if (l >= 0) id(basis_hs) = l;
             }
           }
-          int neu = (id(boost_ende) != 0) ? (int) id(cfg_boost_stufe).state : id(basis);
-          if (neu < hz::STUFE_MIN) neu = hz::STUFE_MIN;
-          if (neu > 7) neu = 7;
-          const bool geaendert = (neu != id(stufe));
+          int neu = (id(boost_ende) != 0) ? hz::hs_aus_stufe(id(cfg_boost_stufe).state) : id(basis_hs);
+          neu = hz::hs_begrenzen(neu);
+          const bool geaendert = (neu != id(stufe_hs));
           if (geaendert) {                 // neue Stufe: Handstellung bzw. Blockade gelten nicht mehr
             id(hand_aktiv) = false;
             id(as_blockiert) = false;
           }
-          id(stufe) = neu;
-          if (geaendert || !id(stufe_num).has_state() || (int) id(stufe_num).state != neu)
-            id(stufe_num).publish_state(neu);
+          id(stufe_hs) = neu;
+          if (geaendert || !id(stufe_num).has_state() || hz::hs_aus_stufe(id(stufe_num).state) != neu)
+            id(stufe_num).publish_state(neu / 2.0f);
           id(motor_fahren).execute();
           id(status_senden).execute();
 
@@ -835,7 +838,7 @@ script:
           if (!id(homed) || id(homing_laeuft)) return;
           if (id(hand_aktiv) || id(as_blockiert)) return;   // Stellung von Hand bzw. blockiert: bis zur nächsten Änderung ruhen
           const int sg = id(richtung_inv).state ? -1 : 1;
-          const int t = hz::schritte_fuer_stufe(id(stufe), (int) id(cfg_p7).state,
+          const int t = hz::schritte_fuer_stufe(id(stufe_hs), (int) id(cfg_p7).state,
                                                 (int) id(cfg_schritte).state, (int) id(cfg_max).state);
           const int ziel = -sg * t;
           const int jetzt = -sg * id(knob).current_position;          // Schritte ab Anschlag 7
@@ -851,17 +854,15 @@ script:
   # Stufe von Hand (Tasten oder Web)
   - id: manuell_setzen
     parameters:
-      neue_stufe: int
+      neue_hs: int                # Halbstufen (Stufe × 2)
     then:
       - lambda: |-
-          int s = neue_stufe;
-          if (s < hz::STUFE_MIN) s = hz::STUFE_MIN;
-          if (s > 7) s = 7;
+          const int s = hz::hs_begrenzen(neue_hs);
           id(hand_aktiv) = false;                   // Taste/Web: genau auf die Stufenposition fahren
           id(as_blockiert) = false;
           id(as_versuche) = 0;
           id(boost_ende) = 0;                       // Handeingriff beendet den Boost
-          id(basis) = s;
+          id(basis_hs) = s;
           // Übersteuerung merken, wenn sonst Plan oder Urlaub die Stufe vorgeben würde
           id(manuell) = (id(urlaub_ende) != 0) || (id(zeitplan).state && hz::hat_plan());
           id(neu_berechnen).execute();
@@ -910,7 +911,7 @@ script:
           const bool zeit_ok = now.is_valid();
           char nt[8] = "";
           const char *nd = "";
-          int ns = -1;
+          int ns = -2;                     // Halbstufen; -2 = kein Wechsel (im JSON -1)
           if (zeit_ok && id(zeitplan).state && id(urlaub_ende) == 0) {
             int t, m, s, v;
             if (hz::naechster(hz::wtag_mo0(now.day_of_week), now.hour * 60 + now.minute, t, m, s, v)) {
@@ -923,12 +924,14 @@ script:
           // ak: Sensor kalibriert und benutzt, hd: Stellung von Hand, bl: Motor blockiert
           char b[320];
           snprintf(b, sizeof(b),
-                   "{\"s\":%d,\"b\":%d,\"zp\":%d,\"ov\":%d,\"be\":%u,\"ue\":%u,\"t\":%u,\"h\":%d,\"hl\":%d,\"hf\":%d,"
-                   "\"tu\":%d,\"tm\":%d,\"nd\":\"%s\",\"nt\":\"%s\",\"ns\":%d,\"as\":%d,\"ak\":%d,\"hd\":%d,\"bl\":%d}",
-                   id(stufe), id(basis), id(zeitplan).state ? 1 : 0, id(manuell) ? 1 : 0,
+                   "{\"s\":%s,\"b\":%s,\"zp\":%d,\"ov\":%d,\"be\":%u,\"ue\":%u,\"t\":%u,\"h\":%d,\"hl\":%d,\"hf\":%d,"
+                   "\"tu\":%d,\"tm\":%d,\"nd\":\"%s\",\"nt\":\"%s\",\"ns\":%s,\"as\":%d,\"ak\":%d,\"hd\":%d,\"bl\":%d}",
+                   hz::hs_text(id(stufe_hs), false).c_str(), hz::hs_text(id(basis_hs), false).c_str(),
+                   id(zeitplan).state ? 1 : 0, id(manuell) ? 1 : 0,
                    (unsigned) id(boost_ende), (unsigned) id(urlaub_ende),
                    (unsigned) (zeit_ok ? now.timestamp : 0), id(homed) ? 1 : 0, id(homing_laeuft) ? 1 : 0,
-                   id(homing_fehler) ? 1 : 0, id(tmc_status), id(testmodus).state ? 1 : 0, nd, nt, ns,
+                   id(homing_fehler) ? 1 : 0, id(tmc_status), id(testmodus).state ? 1 : 0, nd, nt,
+                   ns >= 0 ? hz::hs_text(ns, false).c_str() : "-1",
                    id(as_sw).state ? id(as_status) : -2, id(as_aktiv) ? 1 : 0, id(hand_aktiv) ? 1 : 0,
                    id(as_blockiert) ? 1 : 0);
           id(status_ts).publish_state(b);
@@ -1241,7 +1244,7 @@ script:
           if (id(ui_mode) == 0) {
             if (k == 3) { id(ui_mode) = 1; id(menu_idx) = 0; }
             else if (id(testmodus).state) id(test_fahren).execute(k == 1 ? 10 : -10);   // Testmodus: ±10°
-            else id(manuell_setzen).execute(id(stufe) + (k == 1 ? 1 : -1));
+            else id(manuell_setzen).execute(id(stufe_hs) + (k == 1 ? 1 : -1));   // halbe Stufe
 
           } else if (id(ui_mode) == 1) {            // Menü: 0 Zeitplan, 1 Boost, 2 Urlaub, 3 Referenz, 4 Info, 5 Exit
             if (k == 1) id(menu_idx) = (id(menu_idx) + 5) % 6;
@@ -1314,11 +1317,11 @@ number:
     icon: mdi:fire
     min_value: 1
     max_value: 7
-    step: 1
+    step: 0.5
     set_action:
       - script.execute:
           id: manuell_setzen
-          neue_stufe: !lambda "return (int) x;"
+          neue_hs: !lambda "return hz::hs_aus_stufe(x);"
     web_server: {sorting_group_id: grp_bedienung, sorting_weight: 1}
 
   - platform: template
@@ -1338,7 +1341,7 @@ number:
     name: "Boost Stufe"
     min_value: 1
     max_value: 7
-    step: 1
+    step: 0.5
     optimistic: true
     restore_value: true
     initial_value: 7
@@ -1369,7 +1372,7 @@ number:
     name: "Urlaub Stufe"
     min_value: 1
     max_value: 7
-    step: 1
+    step: 0.5
     optimistic: true
     restore_value: true
     initial_value: 1
@@ -1885,7 +1888,8 @@ button:
     entity_category: config
     web_server: {sorting_group_id: grp_diag, sorting_weight: 10}
 
-# Wochenplan: ein Text pro Tag, Format "06:00=5 08:30=2 17:00=5 22:30=1" (max. 6 Wechsel)
+# Wochenplan: ein Text pro Tag, Format "06:00=5 08:30=2 17:00=5.5 22:30=1" (max. 6 Wechsel,
+# halbe Stufen mit Punkt: 5.5 = Stufe 5½)
 text:
   - platform: template
     id: plan_mo
@@ -1985,6 +1989,10 @@ font:
     id: f_klein
     size: 12
     glyphs: " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzäöüÄÖÜ?!.,:=/+-…>*0123456789"
+  - file: "gfonts://Roboto@700"   # ab 1.4.0: Bruch ½ neben der grossen Stufe
+    id: f_bruch
+    size: 16
+    glyphs: "12"
   - file: "gfonts://Roboto"
     id: f_mini
     size: 10
@@ -2154,14 +2162,13 @@ display:
       else it.print(127, 0, id(f_mini), TextAlign::TOP_RIGHT, "--:--");
       it.horizontal_line(0, 11, 128);
 
-      // ---------- Stufe gross + Balken ----------
-      const int st = id(stufe);
-      if (st <= 0) it.print(0, 54, id(f_gross), TextAlign::BASELINE_LEFT, "*");
-      else it.printf(0, 47, id(f_gross), TextAlign::BASELINE_LEFT, "%d", st);
-      for (int i = 0; i < 7; i++) {
-        const int x = 27 + i * 5, h = 6 + i * 3;
-        if (i < st) it.filled_rectangle(x, 47 - h, 3, h);
-        else it.rectangle(x, 47 - h, 3, h);
+      // ---------- Stufe gross (ab 1.4.0 mit ½ als Bruch, ohne Balken) ----------
+      const int hs = id(stufe_hs);
+      it.printf(0, 47, id(f_gross), TextAlign::BASELINE_LEFT, "%d", hs / 2);
+      if (hs % 2) {                       // halbe Stufe: 1 über waagrechtem Strich über 2
+        it.print(32, 16, id(f_bruch), TextAlign::TOP_CENTER, "1");
+        it.filled_rectangle(26, 32, 12, 2);
+        it.print(32, 32, id(f_bruch), TextAlign::TOP_CENTER, "2");
       }
 
       // ---------- Raumtemperatur ----------
@@ -2192,8 +2199,7 @@ display:
         it.filled_circle(5, 59, 3);
         it.filled_triangle(2, 58, 8, 58, 5, 52);
         it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "Boost bis %s", hz::fmt_zeit(id(boost_ende)).c_str());
-        if (id(basis) <= 0) it.print(127, y, id(f_mini), TextAlign::BASELINE_RIGHT, "> *");
-        else it.printf(127, y, id(f_mini), TextAlign::BASELINE_RIGHT, "> %d", id(basis));
+        it.printf(127, y, id(f_mini), TextAlign::BASELINE_RIGHT, "> %s", hz::hs_text(id(basis_hs)).c_str());
         return;
       }
       if (id(urlaub_ende) != 0) {                   // Koffer
@@ -2221,9 +2227,8 @@ display:
       char z[20];
       if (nv > 0) snprintf(z, sizeof(z), "%s %02d:%02d", hz::WT[nt], nm / 60, nm % 60);
       else snprintf(z, sizeof(z), "%02d:%02d", nm / 60, nm % 60);
-      char s2[4];
-      if (ns <= 0) snprintf(s2, sizeof(s2), "*");
-      else snprintf(s2, sizeof(s2), "%d", ns);
+      char s2[8];
+      snprintf(s2, sizeof(s2), "%s", hz::hs_text(ns).c_str());   // ns in Halbstufen: "5" oder "5,5"
       if (id(manuell)) {
         it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "%s > %s", z, s2);
         it.print(127, y, id(f_mini), TextAlign::BASELINE_RIGHT, id(hand_aktiv) ? "von Hand" : "manuell");

@@ -16,11 +16,24 @@ namespace hz {
 
 static const int MAX_WECHSEL = 6;
 static const int STUFE_MIN = 1;   // ab 1.1.1: kleinste Stufe 1, ✱ wird nicht mehr angefahren
+// Ab 1.4.0 gibt es halbe Stufen. Intern zählt die Firmware in Halbstufen (hs = Stufe × 2):
+// Stufe 1 = 2, Stufe 3½ = 7, Stufe 7 = 14.
+static const int HS_MIN = 2 * STUFE_MIN;
+static const int HS_MAX = 14;
+inline int hs_begrenzen(int hs) { return hs < HS_MIN ? HS_MIN : (hs > HS_MAX ? HS_MAX : hs); }
+inline int hs_aus_stufe(float stufe) { return hs_begrenzen((int) lroundf(stufe * 2.0f)); }
+// Text für Anzeige und Web: 7 -> "3,5" (komma) bzw. "3.5", 6 -> "3"
+inline std::string hs_text(int hs, bool komma = true) {
+  char b[16];
+  if (hs % 2) snprintf(b, sizeof(b), "%d%c5", hs / 2, komma ? ',' : '.');
+  else snprintf(b, sizeof(b), "%d", hs / 2);
+  return std::string(b);
+}
 static const char *const WT[7] = {"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"};
 
 struct Wechsel {
   int16_t minute;  // Minuten seit Mitternacht
-  int8_t stufe;    // 1 … 7
+  int8_t stufe;    // Halbstufen 2 … 14 (ab 1.4.0)
 };
 struct Tag {
   Wechsel w[MAX_WECHSEL];
@@ -31,7 +44,8 @@ static Tag plan[7];  // 0 = Montag … 6 = Sonntag
 // ESPHome: day_of_week 1 = Sonntag … 7 = Samstag  ->  0 = Montag … 6 = Sonntag
 inline int wtag_mo0(int dow_esphome) { return (dow_esphome + 5) % 7; }
 
-// Text "06:00=5 08:30=2 17:00=5 22:30=1" einlesen (max. 6 Einträge, wird sortiert)
+// Text "06:00=5 08:30=2 17:00=5.5 22:30=1" einlesen (max. 6 Einträge, wird sortiert).
+// Halbe Stufen mit Punkt (".5"); das Komma trennt hier Einträge.
 inline void parse_tag(int tag, const std::string &s) {
   if (tag < 0 || tag > 6) return;
   Tag &t = plan[tag];
@@ -43,7 +57,9 @@ inline void parse_tag(int tag, const std::string &s) {
     int h = -1, m = -1, l = -1, used = 0;
     if (sscanf(p, "%d:%d=%d%n", &h, &m, &l, &used) == 3 && h >= 0 && h <= 23 && m >= 0 && m <= 59 && l >= 0 &&
         l <= 7) {
-      if (l < STUFE_MIN) l = STUFE_MIN;   // ab 1.1.1 gibt es kein ✱ mehr: alte Einträge "=0" gelten als 1
+      l *= 2;                                              // in Halbstufen
+      if (p[used] == '.' && p[used + 1] == '5') l += 1;    // "3.5" = Stufe 3½
+      l = hs_begrenzen(l);   // ab 1.1.1 gibt es kein ✱ mehr: alte Einträge "=0" gelten als 1
       int16_t minute = (int16_t) (h * 60 + m);
       bool doppelt = false;
       for (int i = 0; i < t.n; i++)
@@ -76,7 +92,7 @@ inline bool hat_plan() {
   return false;
 }
 
-// Welche Stufe gilt laut Plan jetzt? (-1 = kein Plan vorhanden)
+// Welche Stufe gilt laut Plan jetzt? In Halbstufen, -1 = kein Plan vorhanden
 inline int stufe_um(int tag, int minute) {
   for (int back = 0; back <= 7; back++) {
     int d = ((tag - back) % 7 + 7) % 7;
@@ -95,7 +111,7 @@ inline bool wechsel_bei(int tag, int minute) {
   return false;
 }
 
-// Nächster Wechsel nach "jetzt". tage_voraus: 0 = heute, 1 = morgen, …
+// Nächster Wechsel nach "jetzt" (n_stufe in Halbstufen). tage_voraus: 0 = heute, 1 = morgen, …
 inline bool naechster(int tag, int minute, int &n_tag, int &n_minute, int &n_stufe, int &tage_voraus) {
   for (int vor = 0; vor <= 7; vor++) {
     int d = (tag + vor) % 7;
@@ -230,23 +246,20 @@ inline uint32_t tmc_ihold_irun_ma(int ma) {
 // Mechanik ab 1.1.1: Nullpunkt = Anschlag 7, gezählt in Schritten Richtung 1.
 // Stufe 7 liegt pos7 Schritte vor dem Anschlag, jede Stufe darunter je_stufe weiter.
 // ---------------------------------------------------------------------
-inline int schritte_fuer_stufe(int stufe, int pos7, int je_stufe, int grenze) {
-  if (stufe < STUFE_MIN) stufe = STUFE_MIN;
-  if (stufe > 7) stufe = 7;
-  int t = pos7 + (7 - stufe) * je_stufe;
+// Ab 1.4.0 in Halbstufen (hs 2 … 14): eine Halbstufe ist je_stufe / 2 Schritte.
+inline int schritte_fuer_stufe(int hs, int pos7, int je_stufe, int grenze) {
+  hs = hs_begrenzen(hs);
+  int t = pos7 + ((HS_MAX - hs) * je_stufe + 1) / 2;
   if (t > grenze) t = grenze;
   if (t < 0) t = 0;
   return t;
 }
 
-// Umkehrung (ab 1.3.0, für die Handbedienung): nächstliegende Stufe zu einer Position.
-// Hinter Stufe 7 (Richtung Anschlag) gilt 7, hinter Stufe 1 (Richtung ✱) gilt 1.
+// Umkehrung (ab 1.3.0, für die Handbedienung): nächstliegende Stufe zu einer Position,
+// ab 1.4.0 als Halbstufe. Hinter Stufe 7 (Richtung Anschlag) gilt 7, hinter Stufe 1 (Richtung ✱) gilt 1.
 inline int stufe_aus_position(int pos, int pos7, int je_stufe) {
-  if (je_stufe <= 0) return 7;
-  const int s = 7 - (int) lroundf((float) (pos - pos7) / (float) je_stufe);
-  if (s < STUFE_MIN) return STUFE_MIN;
-  if (s > 7) return 7;
-  return s;
+  if (je_stufe <= 0) return HS_MAX;
+  return hs_begrenzen(HS_MAX - (int) lroundf(2.0f * (float) (pos - pos7) / (float) je_stufe));
 }
 
 // ---------------------------------------------------------------------

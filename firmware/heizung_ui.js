@@ -15,7 +15,10 @@
   const val = (id, d) => (S[id] && S[id].value !== undefined ? S[id].value : d);
   const num = (id, d) => { const v = parseFloat(val(id, NaN)); return isNaN(v) ? d : v; };
   const p2 = (n) => String(n).padStart(2, '0');
-  const stufeTxt = (s) => (s <= 0 ? '✱' : String(s));
+  const stufeTxt = (s) => (s <= 0 ? '✱' : (s % 1 ? Math.floor(s) + '½' : String(s)));          // 3.5 -> "3½"
+  const stufeKomma = (s) => (s % 1 ? String(s).replace('.', ',') : String(s));                   // 3.5 -> "3,5" (wie Fusszeile am Display)
+  const stufeGross = (s) => (s % 1 ? Math.floor(s) + '<span class="fr"><i>1</i><i>2</i></span>' : String(s));   // wie am Display
+  const stufeGrenze = (s) => Math.min(7, Math.max(1, Math.round(s * 2) / 2));
   const hhmm = (ts) => { const d = new Date(ts * 1000); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
   const datum = (ts) => { const d = new Date(ts * 1000); return WT[(d.getDay() + 6) % 7] + ' ' + p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + '.'; };
   const dauer = (sek) => {                  // Sekunden -> "3 Tage 04:12 h"
@@ -49,8 +52,8 @@
   function parsePlan(txt) {
     const out = [];
     (txt || '').split(/[\s,;]+/).forEach((e) => {
-      const m = /^(\d{1,2}):(\d{2})=(\d)$/.exec(e);
-      if (m && +m[1] < 24 && +m[2] < 60 && +m[3] <= 7) out.push({ min: +m[1] * 60 + +m[2], l: Math.max(1, +m[3]) });   // ab 1.1.1 kein ✱ mehr
+      const m = /^(\d{1,2}):(\d{2})=(\d)(\.5)?$/.exec(e);       // ab 1.4.0 auch halbe Stufen: "17:00=3.5"
+      if (m && +m[1] < 24 && +m[2] < 60 && +m[3] <= 7) out.push({ min: +m[1] * 60 + +m[2], l: stufeGrenze(+m[3] + (m[4] ? 0.5 : 0)) });   // ab 1.1.1 kein ✱ mehr
     });
     return out.sort((a, b) => a.min - b.min).slice(0, 6);
   }
@@ -76,21 +79,19 @@
   // ---------- Darstellung ----------
   function oled() {
     const s = st.s || 0, t = num('sensor/Raumtemperatur', NaN);
-    let balken = '';
-    for (let i = 0; i < 7; i++) balken += '<i class="' + (i < s ? 'v' : '') + '" style="height:' + (10 + i * 6) + 'px"></i>';
     let fuss;
     if (st.tm) fuss = '🔧 Testmodus<small>' + Math.round(num('sensor/Knopfwinkel', 0)) + '°</small>';
     else if (st.hl) fuss = 'Referenzfahrt…';
     else if (st.hf) fuss = '⚠ Referenz?';
     else if (st.bl) fuss = '⚠ Motor blockiert?';
-    else if (st.be) fuss = '🔥 Boost bis ' + hhmm(st.be) + '<small>→ ' + stufeTxt(st.b) + '</small>';
+    else if (st.be) fuss = '🔥 Boost bis ' + hhmm(st.be) + '<small>→ ' + stufeKomma(st.b) + '</small>';
     else if (st.ue) fuss = '🧳 Urlaub bis ' + datum(st.ue).slice(3);
     else if (!st.zp) fuss = '<s>◷</s> Zeitplan aus';
-    else if (st.nt) fuss = '◷ ' + (st.nd ? st.nd + ' ' : '') + st.nt + ' → Stufe ' + stufeTxt(st.ns) + (st.ov ? '<small>' + (st.hd ? 'von Hand' : 'manuell') + '</small>' : '');
+    else if (st.nt) fuss = '◷ ' + (st.nd ? st.nd + ' ' : '') + st.nt + ' → Stufe ' + stufeKomma(st.ns) + (st.ov ? '<small>' + (st.hd ? 'von Hand' : 'manuell') + '</small>' : '');
     else fuss = '◷ kein Wechsel';
     const uhr = st.t ? hhmm(st.t) : '--:--';
     return '<div class="oled"><div class="ok"><span>' + (verbunden ? '▂▄▆' : '✕') + '</span><span>' + uhr + '</span></div>' +
-      '<div class="om"><b>' + stufeTxt(s) + '</b><span class="bk">' + balken + '</span><em>' + (isNaN(t) ? '--' : t.toFixed(1).replace('.', ',')) + '°</em></div>' +
+      '<div class="om"><b>' + stufeGross(s) + '</b><em>' + (isNaN(t) ? '--' : t.toFixed(1).replace('.', ',')) + '°</em></div>' +
       '<div class="of">' + fuss + '</div></div>';
   }
 
@@ -125,16 +126,20 @@
     if (st.be) hinweis = 'antippen beendet den Boost';
     else if (st.ue) hinweis = 'Urlaubsstufe';
     else if (st.zp && st.nt) hinweis = 'gilt bis ' + (st.nd ? st.nd + ' ' : '') + st.nt;
-    h += '<div class="k"><div class="kt">Stufe<span>' + hinweis + '</span></div><div class="stufen">';
-    for (let i = 1; i <= 7; i++) h += '<button data-a="stufe" data-v="' + i + '"' + (i === s ? ' class="an" style="background:' + farbe(i) + '"' : '') + '>' + stufeTxt(i) + '</button>';
-    h += '</div></div>';
+    // ab 1.4.0: Regler in halben Stufen, dazu − / + (je ½)
+    h += '<div class="k"><div class="kt">Stufe<span>' + hinweis + '</span></div><div class="regler">' +
+      '<div class="rw"><button class="rd" data-a="stufe" data-v="' + stufeGrenze(s - 0.5) + '">−</button><b id="hz-sw">' + stufeTxt(s) + '</b>' +
+      '<button class="rd" data-a="stufe" data-v="' + stufeGrenze(s + 0.5) + '">+</button></div>' +
+      '<input type="range" data-n="Stufe" min="1" max="7" step="0.5" value="' + (s || 1) + '"><div class="ticks">';
+    for (let i = 1; i <= 7; i++) h += '<span>' + i + '</span>';
+    h += '</div></div></div>';
 
     h += '<div class="k"><div class="kt">Betrieb' + (st.ue ? '<span>pausiert bis ' + datum(st.ue).slice(3) + '</span>' : '') + '</div><div class="seg">' +
       '<button data-a="zp" data-v="1"' + (st.zp ? ' class="an"' : '') + '>' + (st.zp ? '✓ ' : '') + 'Wochenplan</button>' +
       '<button data-a="zp" data-v="0"' + (!st.zp ? ' class="an"' : '') + '>' + (!st.zp ? '✓ ' : '') + 'Manuell</button></div></div>';
 
     if (!st.be) {
-      h += '<div class="k"><div class="kt">Boost<span>Stufe ' + num('number/Boost Stufe', 7) + ', danach zurück</span></div><div class="zl">' +
+      h += '<div class="k"><div class="kt">Boost<span>Stufe ' + stufeTxt(num('number/Boost Stufe', 7)) + ', danach zurück</span></div><div class="zl">' +
         '<button class="bo" data-a="boost" data-v="30">30 min</button><button class="bo" data-a="boost" data-v="60">1 h</button><button class="bo" data-a="boost" data-v="120">2 h</button></div></div>';
     }
     if (!st.ue) h += '<div class="k"><div class="kt">Urlaub<span>aus</span></div><div class="zl"><button data-a="urlaub">Urlaub planen …</button></div></div>';
@@ -170,8 +175,8 @@
 
   const EINST = [
     ['Boost & Urlaub'],
-    ['Boost – Stufe', 'number', 'Boost Stufe', 1, 7, 1],
-    ['Urlaub – Stufe', 'number', 'Urlaub Stufe', 1, 7, 1],
+    ['Boost – Stufe', 'number', 'Boost Stufe', 1, 7, 0.5],
+    ['Urlaub – Stufe', 'number', 'Urlaub Stufe', 1, 7, 0.5],
     ['Urlaub – heizen ab', 'time', 'Urlaub Heizen ab'],
     ['Anzeige'],
     ['Display-Helligkeit (%)', 'number', 'Helligkeit', 10, 100, 10],
@@ -252,7 +257,7 @@
     let h = '<div class="blatt"><h2>' + WT_LANG[d.tag] + '<a data-a="zu">✕</a></h2><div class="kt">Wechsel</div>';
     d.arr.forEach((w, i) => {
       h += '<div class="wz"><input type="time" data-w="' + i + '" value="' + p2(Math.floor(w.min / 60)) + ':' + p2(w.min % 60) + '">' +
-        '<button class="rd" data-a="wl" data-v="' + i + ',-1">−</button><b>Stufe ' + stufeTxt(w.l) + '</b><button class="rd" data-a="wl" data-v="' + i + ',1">+</button>' +
+        '<button class="rd" data-a="wl" data-v="' + i + ',-0.5">−</button><b>Stufe ' + stufeTxt(w.l) + '</b><button class="rd" data-a="wl" data-v="' + i + ',0.5">+</button>' +
         '<i style="width:' + (w.l * 9 + 4) + 'px;background:' + farbe(w.l) + '"></i><button class="rd weg" data-a="wd" data-v="' + i + '">🗑</button></div>';
     });
     if (d.arr.length < 6) h += '<button class="voll bl" data-a="wn">+ Wechsel hinzufügen (max. 6)</button>';
@@ -277,7 +282,7 @@
     }
     const ziel = new Date(heute.getTime()); ziel.setDate(ziel.getDate() + d.tage);
     h += '</div><div class="ez"><span>Heizen ab</span><input type="time" id="hz-uz" value="' + d.zeit + '"></div>' +
-      '<div class="ez"><span>Stufe während Urlaub</span><span><button class="rd" data-a="us" data-v="-1">−</button> <b>' + stufeTxt(d.stufe) + '</b> <button class="rd" data-a="us" data-v="1">+</button></span></div>' +
+      '<div class="ez"><span>Stufe während Urlaub</span><span><button class="rd" data-a="us" data-v="-0.5">−</button> <b>' + stufeTxt(d.stufe) + '</b> <button class="rd" data-a="us" data-v="0.5">+</button></span></div>' +
       '<div class="ez"><span>Dauer</span><span class="grau">' + d.tage + (d.tage === 1 ? ' Tag' : ' Tage') + ' · bis ' + datum(ziel.getTime() / 1000) + '</span></div>' +
       '<div class="zl"><button data-a="zu">Abbrechen</button><button class="pr" data-a="ustart">Urlaub starten</button></div></div>';
     return h;
@@ -332,12 +337,12 @@
       case 'urlaub': {
         const n = new Date(), t = st.ue ? Math.max(1, num('number/Urlaub Tage', 7)) : 7;
         const z = new Date(); z.setDate(z.getDate() + t);
-        dlg = { typ: 'urlaub', tage: t, jahr: z.getFullYear(), monat: z.getMonth(), stufe: Math.max(1, num('number/Urlaub Stufe', 1)), zeit: String(val('time/Urlaub Heizen ab', '12:00')).slice(0, 5) };
+        dlg = { typ: 'urlaub', tage: t, jahr: z.getFullYear(), monat: z.getMonth(), stufe: stufeGrenze(num('number/Urlaub Stufe', 1)), zeit: String(val('time/Urlaub Heizen ab', '12:00')).slice(0, 5) };
         void n; zeichneDlg(); break;
       }
       case 'zu': dlg = null; zeichneDlg(); break;
       // Tag bearbeiten
-      case 'wl': { dlgLesen(); const [i, r] = v.split(',').map(Number); dlg.arr[i].l = Math.min(7, Math.max(1, dlg.arr[i].l + r)); zeichneDlg(); break; }
+      case 'wl': { dlgLesen(); const [i, r] = v.split(',').map(Number); dlg.arr[i].l = stufeGrenze(dlg.arr[i].l + r); zeichneDlg(); break; }
       case 'wd': dlgLesen(); dlg.arr.splice(+v, 1); zeichneDlg(); break;
       case 'wn': { dlgLesen(); const l = dlg.arr.length ? dlg.arr[dlg.arr.length - 1] : { min: 5 * 60, l: 3 }; dlg.arr.push({ min: Math.min(1439, l.min + 60), l: l.l }); zeichneDlg(); break; }
       case 'wk': dlgLesen(); dlg.kopie.has(+v) ? dlg.kopie.delete(+v) : dlg.kopie.add(+v); zeichneDlg(); break;
@@ -355,7 +360,7 @@
       // Urlaub
       case 'um': { dlgLesen(); const d = new Date(dlg.jahr, dlg.monat + +v, 1); dlg.jahr = d.getFullYear(); dlg.monat = d.getMonth(); zeichneDlg(); break; }
       case 'ud': dlgLesen(); dlg.tage = +v; zeichneDlg(); break;
-      case 'us': dlgLesen(); dlg.stufe = Math.min(7, Math.max(1, dlg.stufe + +v)); zeichneDlg(); break;
+      case 'us': dlgLesen(); dlg.stufe = stufeGrenze(dlg.stufe + +v); zeichneDlg(); break;
       case 'ustart': {
         dlgLesen();
         const d = dlg; dlg = null; zeichneDlg();
@@ -411,12 +416,14 @@
   .pr{background:var(--akz);border-color:var(--akz);color:#06131c;font-weight:600}.bl{background:transparent;border-color:var(--akz);color:var(--akz)}
   .voll{display:block;width:100%;margin-top:12px;padding:13px}
   .stufen{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.stufen button{padding:12px 0;font-size:18px}
+  .rw{display:flex;align-items:center;justify-content:center;gap:28px;margin:2px 0 10px}.rw b{font-size:40px;min-width:90px;text-align:center;color:var(--or)}.rw .rd{width:48px;height:48px;font-size:24px}
+  .regler input{display:block;box-sizing:border-box;width:100%;accent-color:var(--or);margin:0;padding:0}.ticks{display:flex;justify-content:space-between;color:var(--grau);font-size:12px;padding:2px 4px 0}
   .stufen .an{border:2px solid var(--or);color:#111;font-weight:700}
   .seg{display:flex;background:var(--feld);border:1px solid var(--rand);border-radius:22px;padding:2px}
   .seg button{flex:1;border:1px solid transparent;background:none;border-radius:20px;padding:9px}.seg .an{background:#173246;border-color:var(--akz);color:var(--akz);font-weight:600}
   .oled{background:#050505;color:#f3f7ff;border-radius:10px;padding:10px 12px;font-family:"DejaVu Sans",Verdana,sans-serif}
   .ok{display:flex;justify-content:space-between;font-size:14px;border-bottom:2px solid #f3f7ff;padding-bottom:4px}.ok span:first-child{font-size:10px;letter-spacing:-1px}
-  .om{display:flex;align-items:flex-end;gap:10px;padding:6px 0 8px;border-bottom:2px solid #f3f7ff}.om b{font-size:72px;line-height:.95}
+  .om{display:flex;align-items:flex-end;gap:10px;padding:6px 0 8px;border-bottom:2px solid #f3f7ff}.om b{font-size:72px;line-height:.95;display:flex;align-items:flex-start}.fr{display:inline-flex;flex-direction:column;align-items:center;font-size:26px;line-height:1.05;margin:8px 0 0 4px}.fr i{font-style:normal}.fr i:first-child{border-bottom:3px solid #f3f7ff;padding:0 2px}
   .om em{font-style:normal;font-size:44px;margin-left:auto;line-height:1.1}.bk{display:flex;align-items:flex-end;gap:4px;padding-bottom:6px}
   .bk i{width:6px;border:1.5px solid #f3f7ff;box-sizing:border-box}.bk i.v{background:#f3f7ff}
   .of{font-size:18px;padding-top:6px;display:flex;gap:6px;align-items:baseline}.of small{margin-left:auto;font-size:12px}
@@ -432,7 +439,7 @@
   #hz-dlg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10;align-items:flex-end;justify-content:center}#hz-dlg.an{display:flex}
   .blatt{background:var(--karte);width:100%;max-width:460px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 18px 24px;box-sizing:border-box}
   .blatt h2{margin:0 0 10px;font-size:20px;display:flex;justify-content:space-between}.blatt h2 a{color:var(--grau);cursor:pointer}
-  .wz{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--rand)}.wz b{min-width:62px;text-align:center}.wz i{height:14px;border-radius:3px}
+  .wz{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--rand)}.wz b{min-width:76px;text-align:center;white-space:nowrap}.wz i{height:14px;border-radius:3px}
   .rd{width:34px;height:34px;border-radius:50%;padding:0}.weg{margin-left:auto;border:none;background:none}
   .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.chips button{border-radius:18px;padding:7px 15px}.chips .an{background:#173246;border-color:var(--akz);color:var(--akz);font-weight:600}
   .km{display:flex;justify-content:space-between;align-items:center}.kal{display:grid;grid-template-columns:repeat(7,1fr);row-gap:4px;margin:8px 0 12px;text-align:center}
@@ -457,6 +464,10 @@
       if (e.target === dlgEl) { dlg = null; zeichneDlg(); return; }
       const el = e.target.closest('[data-a]');
       if (el && (wurzel.contains(el) || dlgEl.contains(el))) aktion(el.dataset.a, el.dataset.v);
+    });
+    wurzel.addEventListener('input', (e) => {       // Stufen-Regler: Wert beim Schieben anzeigen
+      const i = e.target, b = document.getElementById('hz-sw');
+      if (i.type === 'range' && b) b.textContent = stufeTxt(+i.value);
     });
     wurzel.addEventListener('change', (e) => {
       const i = e.target;
