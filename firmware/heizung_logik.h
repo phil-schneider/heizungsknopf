@@ -166,6 +166,29 @@ inline bool im_zeitfenster(int minute, int von, int bis) {
 }
 
 // ---------------------------------------------------------------------
+// OLED SSD1306/SSD1309: Helligkeit. Das Kontrast-Register (0x81) allein dimmt kaum sichtbar.
+// Deutlich dunkler wird es erst mit kürzerer Vorladezeit der Pixel (Befehl 0xD9):
+// Wert = (Phase 2 << 4) | Phase 1, je 1 … 15 Takte. ESPHome setzt beim Start 0xF1 (hell).
+// ---------------------------------------------------------------------
+static const uint8_t OLED_VORLADUNG_HELL = 0xF1;
+
+// Einstellung „Vorladung gedimmt“ 1 … 15 (Phase 2) -> Registerwert, Phase 1 = 1 Takt.
+// 15 ergibt 0xF1, also wie hell; kleiner = dunkler.
+inline uint8_t oled_vorladung(int phase2) {
+  if (phase2 < 1) phase2 = 1;
+  if (phase2 > 15) phase2 = 15;
+  return (uint8_t) ((phase2 << 4) | 0x01);
+}
+
+// Vorladung und Kontrast setzen. d = das I2C-Display aus ESPHome; in Lambdas ist id(oled)
+// ein Zeiger. Befehle gehen mit Steuerbyte 0x00 wie in der ESPHome-Komponente selbst.
+template <typename D> inline void oled_helligkeit(D *d, uint8_t vorladung, float kontrast) {
+  d->write_byte(0x00, 0xD9);
+  d->write_byte(0x00, vorladung);
+  d->set_contrast(kontrast);
+}
+
+// ---------------------------------------------------------------------
 // TMC2209 Eindraht-UART (Datenblatt Kap. 4). Adresse 0, weil MS1 = MS2 = GND.
 // ---------------------------------------------------------------------
 static const uint8_t TMC_ADR = 0;
