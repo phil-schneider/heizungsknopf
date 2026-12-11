@@ -181,6 +181,28 @@ inline bool im_zeitfenster(int minute, int von, int bis) {
   return minute >= von || minute < bis;
 }
 
+// Ab 1.5.0: Abstand in Minuten vom Zeitpunkt (Tag 0 = Mo, Minute des Tages) zum nächstgelegenen
+// Wechsel im Wochenplan, davor oder danach. Schaut auch in den Vortag und den Folgetag
+// (Wechsel um 00:05 ist von 23:58 aus 7 Minuten entfernt). -1 = Plan leer.
+inline int minuten_zum_wechsel(int tag, int minute) {
+  int best = -1;
+  for (int dv = -1; dv <= 1; dv++) {
+    const Tag &t = plan[((tag + dv) % 7 + 7) % 7];
+    for (int i = 0; i < t.n; i++) {
+      const int d = std::abs(t.w[i].minute + dv * 1440 - minute);
+      if (best < 0 || d < best) best = d;
+    }
+  }
+  return best;
+}
+
+// Liegt ein Planwechsel höchstens fenster Minuten vor oder nach jetzt? fenster <= 0: nie.
+inline bool wechsel_nahe(int tag, int minute, int fenster) {
+  if (fenster <= 0) return false;
+  const int d = minuten_zum_wechsel(tag, minute);
+  return d >= 0 && d <= fenster;
+}
+
 // ---------------------------------------------------------------------
 // OLED SSD1306/SSD1309: Helligkeit. Das Kontrast-Register (0x81) allein dimmt kaum sichtbar.
 // Deutlich dunkler wird es erst mit kürzerer Vorladezeit der Pixel (Befehl 0xD9):

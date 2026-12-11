@@ -49,7 +49,7 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 | Winkelsensor AS5600 (optional) | 🔄 Druckteile v0.4b und Firmware fertig, Sensor bestellt, noch nicht eingebaut |
 | Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
-| Firmware | ✅ Version 1.4.0: Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche, Display-Zeitfenster und stärkeres Dimmen, optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
+| Firmware | ✅ Version 1.5.0: Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
 | Zusammenbau | ✅ fertig |
 | Test der Hardware | ✅ alles funktioniert |
 
@@ -146,7 +146,7 @@ Falls das Diagramm nicht angezeigt wird, hier dasselbe als Skizze:
 | [`3d-druck/cad/`](3d-druck/cad) | `bedienteil_gehaeuse.py`, `bedienteil_gehaeuse_v05.py`, `motoraufsatz.py`, `motoraufsatz_sensor.py` | CadQuery-Skripte für Bedienteil-Gehäuse, Motoraufsatz (mit Kappe v0.4) und die Teile des Winkelsensors (prüfen auch auf Überschneidungen) |
 | [`montage/`](montage) | 11 Montagebilder (PNG) und alle zusammen als PDF | Wo welche Gewindeeinsätze, Schrauben und Gewindestifte hinkommen |
 | [`firmware/`](firmware) | `heizung.yaml`, `heizung_logik.h`, `heizung_ui.js`, `secrets.example.yaml` | Software für den ESP32 (ESPHome) |
-| [`firmware/test/`](firmware/test) | `as5600_sim.cpp`, `as5600_extract.py` | Simulation der Winkelsensor-Logik am PC (nimmt den Code direkt aus `heizung.yaml`) |
+| [`firmware/test/`](firmware/test) | `as5600_sim.cpp`, `as5600_extract.py`, `mock_geraet.py`, `test_sicherung.py` | Simulation der Winkelsensor-Logik am PC (nimmt den Code direkt aus `heizung.yaml`); simuliertes Gerät und Browsertest für die Weboberfläche (Einstellungen sichern und laden) |
 | [`bilder/`](bilder) | Vorschaubilder der Platinen und Druckteile | für diese Anleitung |
 
 Was die Dateiendungen bedeuten, steht unten unter [Begriffe kurz erklärt](#begriffe-kurz-erklärt).
@@ -378,6 +378,8 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Menü am Bedienteil:** beide Tasten gleichzeitig halten. Es enthält Zeitplan ein/aus, Boost, Urlaub, Referenzfahrt und **Info**.
 - **Info-Seiten am Display** (Menü → Info, mit + / − blättern, beide Tasten = zurück): Netzwerk (IP, WLAN, Signal), Firmware (Version, Build-Zeit, ESPHome-Version), System (Laufzeit, letzter Neustart, Motortreiber, letzte Referenzfahrt, Uhrzeit), Sensoren und Winkel (Winkelsensor).
 - **Display schonen:** Nach jeder Bedienung ist das Display 60 Sekunden hell, dann gedimmt und nach weiteren 4 Minuten aus. Wer es dauernd ablesen möchte, schaltet unter Einstellungen → Anzeige „Gedimmt anlassen“ ein: Im eingestellten Zeitfenster (z. B. 07:00 bis 22:00) bleibt es dann gedimmt an, ausserhalb geht es wie gewohnt aus. Die gedimmte Helligkeit ist einstellbar. Weil der Kontrast allein bei diesen Displays kaum sichtbar dimmt, verkürzt die Firmware ab 1.3.1 im gedimmten Zustand zusätzlich die Vorladezeit der Pixel („Vorladung gedimmt“, 1 bis 15, kleiner = dunkler, Standard 2). Flackert das Bild, den Wert erhöhen; 15 entspricht dem Verhalten bis 1.3.0. Ein OLED altert mit jeder Stunde, in der es leuchtet, und stehende Elemente wie die Trennlinien brennen mit der Zeit leicht ein. Gedimmt geht das deutlich langsamer. Ist das Display aus, weckt der erste Tastendruck es nur (die Stufe ändert sich nicht); ist es gedimmt an, wirkt schon der erste Druck.
+- **Display im Urlaub und um Planwechsel (ab 1.5.0):** Im Urlaub bleibt das Display ohne Bedienung aus, auch im Zeitfenster von „Gedimmt anlassen“ (Schalter „Im Urlaub aus“, Standard an). Eine Taste weckt es wie immer. Läuft der Wochenplan, ist das Display vor und nach jedem Wechsel im Plan gedimmt an, standardmässig 10 Minuten („Gedimmt an um Planwechsel“, 0 bis 60 Minuten, 0 = nie). Bei einem Wechsel um 06:00 also von 05:50 bis 06:10, auch wenn es sonst aus wäre. Beides unter **Einstellungen → Anzeige**.
+- **Einstellungen sichern (ab 1.4.1):** Unter **Einstellungen → Einstellungen sichern** lassen sich Wochenplan und alle Einstellungen als Datei speichern und wieder laden. Beim Laden setzt die Seite nur die Werte, die abweichen, und fragt vorher nach. Vor jedem Firmware-Update über die Weboberfläche sichert sie automatisch (als Datei und im Browser). Fehlen nach dem Neustart Werte, bietet sie „Wiederherstellen“ an. Nicht gesichert werden die aktuelle Stufe, laufender Boost oder Urlaub, der Testmodus und die Kalibrierung des Winkelsensors (die macht die nächste Referenzfahrt).
 - **Versionsnummer:** steht in `heizung.yaml` unter `substitutions → version` und erscheint im Info-Menü und in der Weboberfläche unter Diagnose. Bei jeder Änderung hochzählen.
 - **Weboberfläche** mit Login, aufgeteilt in Bedienung, Wochenplan, Einstellungen und Diagnose. Sie zeigt auch Raumtemperatur, Luftfeuchte und (falls angeschlossen) die Ofentemperatur.
 - **Uhrzeit** kommt automatisch aus dem Internet (Zeitzone Europe/Zurich, in `heizung.yaml` änderbar).
@@ -399,8 +401,10 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 | 1.1.1 | 09.12.2026 | Abhilfe, weil der Knopf Richtung 1 schwergängig ist (Motor blieb zwischen 3 und 1 stehen und ratterte, die Referenzfahrt setzte dort einen falschen Nullpunkt): **Referenzfahrt jetzt gegen den Anschlag 7** (leichte Richtung). **Stufen nur noch 1–7**, ✱ wird nicht mehr angefahren (alte Planeinträge `=0` gelten als 1). **Motorstrom per UART** in mA statt über den Widerstand R9 („Strom Fahren“ 1100 mA, „Strom Referenz“ und „Strom Test“ 800 mA, höchstens 1400 mA). Schalter **SpreadCycle** (mehr Kraft). Getrenntes Tempo: **„Tempo hoch“** 300 und **„Tempo runter“** 150 Schritte/s. Neue Mechanik-Werte ab Anschlag 7: „Position Stufe 7“, „Schritte je Stufe“, „Grenze Richtung 1“. |
 | 1.2.0 | 09.12.2026 | **Display gedimmt anlassen:** Schalter „Display gedimmt an“ mit Zeitfenster („Display an von“ / „bis“, auch über Mitternacht), einstellbare „Helligkeit gedimmt“. Ist das Display gedimmt an, wirkt schon der erste Tastendruck. |
 | **1.3.0** | 09.12.2026 | **Optionaler Winkelsensor AS5600** (J7): Drehen von Hand erkennen und als Stufe übernehmen, Ankunftsprüfung nach jeder Fahrt mit Nachfahren und Meldung „Motor blockiert?“, Referenzfahrt hält am Anschlag an und kalibriert den Sensor, danach Start ohne Referenzfahrt und keine tägliche Referenzfahrt mehr. Neue Info-Seite „Winkel“, Einstellungen und Diagnose im Web. Ohne Sensor verhält sich 1.3.0 wie 1.2.0. |
-| **1.4.0** | 10.12.2026 | **Halbe Stufen** (1½ … 6½) überall: Wochenplan (`17:00=3.5`), Tasten (+/− je ½), Boost- und Urlaubsstufe, Handbedienung mit Winkelsensor. **Display:** ½ als Bruch neben der grossen Stufe, die Balken entfallen. **Weboberfläche:** Regler in halben Stufen mit − und + statt der 7 Knöpfe; Tagesplan und Urlaub in halben Schritten. |
 | **1.3.1** | 10.12.2026 | **Stärker dimmen:** Im gedimmten Zustand verkürzt die Firmware zusätzlich die Vorladezeit der OLED-Pixel (neue Einstellung „Vorladung gedimmt“, 1–15, Standard 2), weil der Kontrast allein kaum sichtbar dimmt. „Helligkeit gedimmt“ geht jetzt ab 0 %. Beim Aufwecken gilt wieder die volle Vorladung. |
+| **1.4.0** | 10.12.2026 | **Halbe Stufen** (1½ … 6½) überall: Wochenplan (`17:00=3.5`), Tasten (+/− je ½), Boost- und Urlaubsstufe, Handbedienung mit Winkelsensor. **Display:** ½ als Bruch neben der grossen Stufe, die Balken entfallen. **Weboberfläche:** Regler in halben Stufen mit − und + statt der 7 Knöpfe; Tagesplan und Urlaub in halben Schritten. |
+| **1.4.1** | 10.12.2026 | **Einstellungen sichern und laden** (nur Weboberfläche): Wochenplan und alle Einstellungen als Datei sichern und wieder laden. Vor jedem Firmware-Update über die Weboberfläche sichert die Seite automatisch und bietet nach dem Neustart „Wiederherstellen“ an, falls Werte fehlen. Die Gerätefunktionen sind unverändert. |
+| **1.5.0** | 11.12.2026 | **Display im Urlaub aus:** Ohne Bedienung bleibt es im Urlaub aus, auch im Zeitfenster (Schalter „Im Urlaub aus“). **Display an um Planwechsel:** Bei laufendem Wochenplan ist es vor und nach jedem Wechsel gedimmt an (Standard ±10 Minuten, einstellbar 0–60). Beide Werte sind in der Sicherung enthalten. |
 
 **Beim Update beachten:**
 
@@ -409,6 +413,8 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 - **Auf 1.3.0:** nichts zu tun, solange kein Winkelsensor angeschlossen ist. Nach dem Einbau des Sensors einmal eine Referenzfahrt starten (Menü oder Web), damit er kalibriert wird.
 - **Auf 1.4.0:** Die gerade gültige Stufe wird intern neu gespeichert (in halben Stufen). Nach dem Update gilt deshalb einmal die Stufe aus dem Wochenplan; eine Übersteuerung von Hand muss man gegebenenfalls neu setzen. Wochenplan, Boost- und Urlaubsstufe bleiben erhalten.
 - **Auf 1.3.1:** nichts zu tun. Gedimmt ist das Display jetzt deutlich dunkler; wem das zu dunkel ist oder wenn es flackert, „Vorladung gedimmt“ erhöhen (15 = wie vorher).
+- **Auf 1.4.1 oder neuer:** Normalerweise bleiben Wochenplan und Einstellungen bei einem Update über WLAN (OTA) erhalten. Gelöscht werden sie, wenn man per USB mit der Datei im „Factory format“ flasht oder den Speicher löscht. Weil die Seite bis 1.4.0 noch nicht selbst sichert, vor diesem Update Wochenplan und Einstellungen notieren oder abfotografieren. Danach einmal unter Einstellungen „Sichern“ drücken; ab dann sichert die Seite vor jedem Update selbst.
+- **Auf 1.5.0:** nichts zu tun. Im Urlaub ist das Display jetzt ohne Bedienung aus, und mit Wochenplan ist es 10 Minuten vor und nach jedem Wechsel gedimmt an. Wer das nicht möchte, schaltet „Im Urlaub aus“ ab bzw. stellt „Gedimmt an um Planwechsel“ auf 0.
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
 
@@ -610,9 +616,10 @@ Noch offen:
 
 - **Bedienteil-Gehäuse v0.4 drucken:** zuerst den Display-Testrahmen drucken und prüfen, ob das Sichtfenster genau passt, dann Schale und Rückdeckel drucken.
 - **Firmware: Stufen immer aus derselben Richtung anfahren**, weil Kappe und Zahnräder etwas Spiel haben.
-- **Firmware am Ofen testen** (1.3.0, enthält die Motor-Änderungen aus 1.1.1): Kommt der Motor mit 1,1 A, SpreadCycle und 150 Schritten/s sicher von 3 nach 1? Sonst „Strom Fahren“ bis 1400 mA erhöhen oder „Tempo runter“ weiter senken.
+- **Firmware am Ofen testen** (1.5.0, enthält die Motor-Änderungen aus 1.1.1): Kommt der Motor mit 1,1 A, SpreadCycle und 150 Schritten/s sicher von 3 nach 1? Sonst „Strom Fahren“ bis 1400 mA erhöhen oder „Tempo runter“ weiter senken.
 - **Feinabgleich im Alltag:** Position Stufe 7 und die Schritte je Stufe an den Markierungen nachstellen, falls eine Stufe nicht genau getroffen wird.
 - **Kappe v0.4 drucken** und aufsetzen.
+- **Display-Verhalten von 1.5.0 im Alltag prüfen:** Ist das Display im Urlaub aus und um die Planwechsel gedimmt an? Ist gedimmt um die Wechsel hell genug, oder soll es dort hell sein?
 - **Winkelsensor einbauen und testen:** Firmware 1.3.0 ist fertig, aber noch nicht mit Sensor am Ofen getestet (der Sensor ist bestellt). Die Logik ist am PC simuliert ([`firmware/test/`](firmware/test)). Kompiliert und am Ofen erprobt ist 1.3.0 noch nicht.
 
 ---

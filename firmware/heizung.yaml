@@ -22,6 +22,10 @@
 #  Ab 1.3.1 verkürzt der gedimmte Zustand zusätzlich die Vorladezeit der Pixel
 #  („Vorladung gedimmt“ 1 … 15, kleiner = dunkler, 15 = wie bis 1.3.0), weil der Kontrast
 #  allein bei SSD1306/SSD1309 kaum sichtbar dimmt. Hell gilt wieder die Vorladung 0xF1.
+#  Ab 1.5.0: Im Urlaub bleibt das Display ohne Bedienung aus, auch im Zeitfenster („Display aus
+#  im Urlaub“, Standard an). Bei laufendem Wochenplan ist es „Display um Wechsel“ Minuten
+#  (Standard 10) vor und nach jedem Planwechsel gedimmt an, auch ausserhalb des Zeitfensters.
+#  Eine Taste weckt es immer: 60 s hell, dann wie oben.
 #
 #  WINKELSENSOR AS5600 (ab 1.3.0, optional): Magnet auf dem oberen Wellenende des Motors,
 #  Modul an J7 (GND · 3V3 · SCL · SDA). Ist kein Sensor angeschlossen, arbeitet die Firmware
@@ -38,6 +42,10 @@
 #     „Motor blockiert?“ und Ruhe bis zur nächsten Änderung.
 #   - Achtung: Wird die Kappe abgezogen und der Knopf ohne sie gedreht, sieht der Sensor das
 #     nicht. Danach oder nach dem Umstecken der Kappe eine Referenzfahrt machen.
+#
+#  SICHERN (ab 1.4.1, nur Weboberfläche): Einstellungen → „Einstellungen sichern“ speichert
+#  Wochenplan und Einstellungen als JSON-Datei und lädt sie wieder. Vor jedem Firmware-Update
+#  über die Weboberfläche sichert die Seite automatisch und bietet danach „Wiederherstellen“ an.
 #
 #  Dateien im selben Ordner:  heizung.yaml · heizung_logik.h · heizung_ui.js · secrets.yaml
 #
@@ -59,7 +67,7 @@
 
 substitutions:
   name: heizung
-  version: "1.4.0"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.5.0"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
   speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
   homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
@@ -902,6 +910,14 @@ script:
           id(urlaub_ende) = hz::urlaub_ende(now.timestamp, tage, id(urlaub_zeit).hour, id(urlaub_zeit).minute);
           id(manuell) = false;
           id(neu_berechnen).execute();
+      # ab 1.5.0: Display sofort an den Urlaub anpassen (über das Web; am Bedienteil läuft
+      # wake_display gerade und geht danach von selbst in den Ruhezustand)
+      - if:
+          condition:
+            not:
+              script.is_running: wake_display
+          then:
+            - script.execute: display_ruhe
 
   # Zustand als JSON für die Weboberfläche
   - id: status_senden
@@ -1189,17 +1205,29 @@ script:
       - delay: 240s
       - script.execute: display_ruhe
 
-  # Ruhezustand des Displays ohne Bedienung: im Zeitfenster gedimmt an, sonst aus.
+  # Ruhezustand des Displays ohne Bedienung: gedimmt an oder aus.
   # Läuft am Ende von wake_display und jede Minute (dann nur, wenn wake_display nicht läuft).
+  #   Urlaub (und „Display aus im Urlaub“)       -> aus, egal was sonst gilt (ab 1.5.0)
+  #   sonst im Zeitfenster („Display gedimmt an“) -> gedimmt an
+  #   sonst Wochenplan aktiv und ein Planwechsel höchstens „Display um Wechsel“ Minuten
+  #   entfernt (davor oder danach)              -> gedimmt an (ab 1.5.0)
+  #   sonst                                       -> aus
+  # Tasten und Hinweise (z. B. „Von Hand gedreht“) wecken das Display immer (wake_display).
   - id: display_ruhe
     then:
       - lambda: |-
           auto now = id(uhr).now();
           bool an = false;
-          if (id(disp_dauer).state && now.is_valid())
-            an = hz::im_zeitfenster(now.hour * 60 + now.minute,
-                                    id(disp_von).hour * 60 + id(disp_von).minute,
-                                    id(disp_bis).hour * 60 + id(disp_bis).minute);
+          const bool urlaub = id(urlaub_ende) != 0;
+          if (now.is_valid() && !(urlaub && id(disp_urlaub_aus).state)) {
+            const int minute = now.hour * 60 + now.minute;
+            if (id(disp_dauer).state)
+              an = hz::im_zeitfenster(minute, id(disp_von).hour * 60 + id(disp_von).minute,
+                                      id(disp_bis).hour * 60 + id(disp_bis).minute);
+            // Planwechsel: nur wenn der Wochenplan wirklich schaltet (an, kein Urlaub)
+            if (!an && !urlaub && id(zeitplan).state)
+              an = hz::wechsel_nahe(hz::wtag_mo0(now.day_of_week), minute, (int) id(disp_wechsel).state);
+          }
           if (an) {
             if (id(disp) != 1) {
               id(oled).turn_on();
@@ -1647,6 +1675,29 @@ number:
             hz::oled_helligkeit(id(oled), hz::oled_vorladung((int) x), id(cfg_dimm).state / 100.0f);
     web_server: {sorting_group_id: grp_einst, sorting_weight: 5}
 
+  # Ab 1.5.0: So viele Minuten vor und nach jedem Wechsel im Wochenplan bleibt das Display
+  # gedimmt an (nur bei eingeschaltetem Zeitplan und ohne Urlaub). 0 = aus.
+  - platform: template
+    id: disp_wechsel
+    name: "Display um Wechsel"
+    entity_category: config
+    unit_of_measurement: "min"
+    mode: box
+    min_value: 0
+    max_value: 60
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 10
+    on_value:
+      - if:
+          condition:
+            not:
+              script.is_running: wake_display
+          then:
+            - script.execute: display_ruhe
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 5}
+
 datetime:
   - platform: template
     id: urlaub_zeit
@@ -1764,6 +1815,31 @@ switch:
     entity_category: config
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - if:
+          condition:
+            not:
+              script.is_running: wake_display
+          then:
+            - script.execute: display_ruhe
+    on_turn_off:
+      - if:
+          condition:
+            not:
+              script.is_running: wake_display
+          then:
+            - script.execute: display_ruhe
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 5}
+
+  # Ab 1.5.0: Im Urlaub bleibt das Display ohne Bedienung aus (auch im Zeitfenster).
+  # Eine Taste (oder ein Hinweis wie „Von Hand gedreht“) weckt es wie sonst.
+  - platform: template
+    id: disp_urlaub_aus
+    name: "Display aus im Urlaub"
+    icon: mdi:monitor-off
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
     on_turn_on:
       - if:
           condition:

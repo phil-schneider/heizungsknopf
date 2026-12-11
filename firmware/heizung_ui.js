@@ -8,6 +8,8 @@
   let seite = 'start';     // 'start' | 'einst'
   let verbunden = false;
   let dlg = null;          // offener Dialog: {typ:'tag'|'urlaub', …}
+  let angebot = null;      // ab 1.4.1: nach einem Update weichen Werte von der Sicherung ab {b, diffs}
+  let offenSeit = 0;       // Zeitpunkt, seit dem der Ereignisstrom (wieder) verbunden ist
 
   // ---------- Helfer ----------
   const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
@@ -39,6 +41,122 @@
   const setNum = (name, v) => post('number', name, 'set', { value: v });
   const sw = (name, an) => post('switch', name, an ? 'turn_on' : 'turn_off');
   const druck = (name) => post('button', name, 'press');
+
+  // ---------- Einstellungen sichern und laden (ab 1.4.1) ----------
+  // Alles, was man selbst einstellt. Nicht dabei: aktuelle Stufe, Boost/Urlaub-Restzeit, Testmodus und die
+  // Kalibrierung des Winkelsensors (die macht die nächste Referenzfahrt). „Richtung umkehren“ steht am Ende,
+  // weil danach eine Referenzfahrt nötig ist. Werte, die eine neue Firmware nicht mehr kennt, werden übersprungen.
+  const SICH = WT.map((w) => 'text/Plan ' + w).concat([
+    'switch/Zeitplan',
+    'number/Boost Dauer', 'number/Boost Stufe', 'number/Urlaub Stufe', 'time/Urlaub Heizen ab',
+    'number/Helligkeit', 'number/Helligkeit gedimmt', 'number/Vorladung gedimmt',
+    'switch/Display gedimmt an', 'time/Display an von', 'time/Display an bis',
+    'switch/Display aus im Urlaub', 'number/Display um Wechsel',          // ab 1.5.0
+    'number/Temperatur Korrektur', 'number/Brenner Schwelle',
+    'number/Position Stufe 7', 'number/Schritte je Stufe', 'number/Grenze Richtung 1',
+    'number/Tempo hoch', 'number/Tempo runter', 'number/Strom Fahren', 'switch/SpreadCycle',
+    'number/Strom Referenz', 'switch/Referenz taeglich', 'time/Referenz Uhrzeit',
+    'switch/Winkelsensor', 'switch/Hand erkennen', 'number/Hand Schwelle', 'switch/Schrittverlust korrigieren',
+    'number/Strom Test', 'number/Test Tempo',
+    'switch/Richtung umkehren',
+  ]);
+  const SICH_TYP = 'heizung-einstellungen';
+  const LS_KEY = 'hz-sicherung';
+  const domain = (id) => id.slice(0, id.indexOf('/'));
+  const nameVon = (id) => id.slice(id.indexOf('/') + 1);
+
+  // Wert so, wie er in der Sicherung steht (Zahl, true/false, "HH:MM", Text); undefined = unbekannt/ungültig
+  function normal(id, v) {
+    switch (domain(id)) {
+      case 'number': { const x = typeof v === 'number' ? v : parseFloat(v); return isFinite(x) ? x : undefined; }
+      case 'switch': return typeof v === 'boolean' ? v : undefined;
+      case 'time': { const m = /^(\d{1,2}):(\d{2})/.exec(String(v)); return m && +m[1] < 24 && +m[2] < 60 ? p2(+m[1]) + ':' + m[2] : undefined; }
+      case 'text': return typeof v === 'string' && v.length <= 60 ? v : undefined;
+    }
+    return undefined;
+  }
+  // aktueller Wert am Gerät; nur_frisch: nur Werte, die seit der letzten (Wieder-)Verbindung gekommen sind
+  function geraet(id, nur_frisch) {
+    const d = S[id];
+    if (!d || (nur_frisch && d._t < offenSeit)) return undefined;
+    if (domain(id) === 'switch') return typeof d.value === 'boolean' ? d.value : (d.state === 'ON' ? true : d.state === 'OFF' ? false : undefined);
+    return normal(id, d.value !== undefined ? d.value : d.state);
+  }
+  const gleich = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-6 : a === b);
+
+  function sicherungErstellen() {
+    const werte = {};
+    SICH.forEach((id) => { const v = geraet(id, false); if (v !== undefined) werte[id] = v; });
+    if (!WT.some((w) => werte['text/Plan ' + w] !== undefined)) return null;     // noch keine Daten vom Gerät
+    return { typ: SICH_TYP, version: 1, erstellt: new Date().toISOString(),
+      firmware: S['text_sensor/Firmware'] ? String(S['text_sensor/Firmware'].state || S['text_sensor/Firmware'].value || '') : '', werte };
+  }
+  function lokalLesen() { try { return JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch (e) { return null; } }
+  function lokalSchreiben(b) { try { localStorage.setItem(LS_KEY, JSON.stringify(b)); return true; } catch (e) { return false; } }
+  function datei(b) {
+    const d = new Date(b.erstellt), n = 'heizung-einstellungen-' + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '_' + p2(d.getHours()) + p2(d.getMinutes()) + '.json';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(b, null, 2)], { type: 'application/json' }));
+    a.download = n;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  const sichDatum = (b) => { const d = new Date(b.erstellt); return isNaN(d) ? '?' : p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+
+  // Welche Werte der Sicherung weichen vom Gerät ab? [{id, v}] in der Reihenfolge von SICH
+  function abweichungen(b, nur_frisch) {
+    const out = [];
+    SICH.forEach((id) => {
+      if (!b.werte || !(id in b.werte)) return;
+      const v = normal(id, b.werte[id]), jetzt = geraet(id, nur_frisch);
+      if (v === undefined || jetzt === undefined) return;            // ungültig oder in dieser Firmware nicht vorhanden
+      if (!gleich(v, jetzt)) out.push({ id, v });
+    });
+    return out;
+  }
+  const kurzname = (id) => nameVon(id);
+
+  async function sicherungLaden(b, nachfragen) {
+    if (!b || b.typ !== SICH_TYP || !b.werte) { alert('Das ist keine Sicherung der Heizung.'); return; }
+    const diffs = abweichungen(b, false);
+    if (!diffs.length) { meldung('Alles schon so eingestellt'); return; }
+    const richtung = diffs.some((x) => x.id === 'switch/Richtung umkehren');
+    if (nachfragen && !confirm('Sicherung vom ' + sichDatum(b) + (b.firmware ? ' (Firmware ' + b.firmware.split(' ')[0] + ')' : '') + ' laden?\n\n' +
+      diffs.length + ' Einstellung' + (diffs.length === 1 ? '' : 'en') + ' ändern sich:\n' + diffs.map((x) => '· ' + kurzname(x.id)).join('\n') +
+      (richtung ? '\n\nDie Drehrichtung ändert sich – danach startet eine Referenzfahrt.' : ''))) return;
+    let ok = 0;
+    for (const x of diffs) {
+      const n = nameVon(x.id);
+      let r = false;
+      switch (domain(x.id)) {
+        case 'number': r = await setNum(n, x.v); break;
+        case 'switch': r = await sw(n, x.v); break;
+        case 'time': r = await post('time', n, 'set', { value: x.v + ':00' }); break;
+        case 'text': r = await post('text', n, 'set', { value: x.v }); break;
+      }
+      if (r) ok++;
+    }
+    if (richtung) await druck('Referenzfahrt');
+    meldung(ok === diffs.length ? ok + ' Einstellungen übernommen' : ok + ' von ' + diffs.length + ' übernommen');
+  }
+
+  // Nach dem (Wieder-)Verbinden: Gibt es eine Sicherung von kurz vor einem Update, und weicht das Gerät davon ab?
+  let pruefVersuche = 0;
+  function nachUpdatePruefen() {
+    const b = lokalLesen();
+    if (!b || !b.vorUpdate || !verbunden) return;
+    if (fwLaeuft || Date.now() - fwFertig < 5000) return;          // altes Gerät startet gerade erst neu
+    // erst entscheiden, wenn der Wochenplan nach dem Verbinden frisch angekommen ist
+    if (WT.some((w) => geraet('text/Plan ' + w, true) === undefined)) {
+      if (++pruefVersuche <= 10) setTimeout(nachUpdatePruefen, 2000);
+      return;
+    }
+    pruefVersuche = 0;
+    const diffs = abweichungen(b, true);
+    if (!diffs.length) { delete b.vorUpdate; lokalSchreiben(b); angebot = null; }
+    else angebot = { b, diffs };
+    plane();
+  }
 
   let mTimer;
   function meldung(t) {
@@ -98,6 +216,13 @@
   function start() {
     const s = st.s || 0;
     let h = '<h1>Heizung</h1><p class="sub">' + untertitel() + '</p>';
+    if (angebot) {           // ab 1.4.1: nach dem Update fehlen Einstellungen
+      const n = angebot.diffs.length, namen = angebot.diffs.map((x) => kurzname(x.id));
+      h += '<div class="k hinw"><div class="kt or">Nach dem Update<span>Sicherung ' + sichDatum(angebot.b).replace(/\.\d{4}/, '.') + '</span></div>' +
+        '<p>' + n + ' Einstellung' + (n === 1 ? ' weicht' : 'en weichen') + ' von der Sicherung vor dem Update ab: ' +
+        esc(namen.slice(0, 6).join(', ') + (n > 6 ? ' …' : '')) + '</p>' +
+        '<div class="zl"><button data-a="sich_nein">So lassen</button><button class="pr" data-a="sich_zurueck">Wiederherstellen</button></div></div>';
+    }
     h += '<div class="k">' + oled() + '</div>';
 
     if (st.tm) {
@@ -185,6 +310,8 @@
     ['Gedimmt anlassen (Zeitfenster)', 'switch', 'Display gedimmt an'],
     ['… von', 'time', 'Display an von'],
     ['… bis', 'time', 'Display an bis'],
+    ['Gedimmt an um Planwechsel (± min, 0 = nie)', 'number', 'Display um Wechsel', 0, 60, 1],   // ab 1.5.0
+    ['Im Urlaub aus (Taste weckt)', 'switch', 'Display aus im Urlaub'],                          // ab 1.5.0
     ['Temperatur-Korrektur (°C)', 'number', 'Temperatur Korrektur', -15, 5, 0.5],
     ['Brenner-Schwelle (°C)', 'number', 'Brenner Schwelle', 25, 80, 1],
     ['Mechanik (Schritte ab Anschlag 7)'],
@@ -229,6 +356,11 @@
     ['Firmware', 'info', 'text_sensor/Firmware'],
     ['ESPHome', 'info', 'text_sensor/ESPHome Version'],
     ['Gerät', 'button', 'Neustart', 'Neustart'],
+    ['Einstellungen sichern'],
+    ['Wochenplan und alle Einstellungen als Datei', 'akt', 'sich_export', 'Sichern'],
+    ['Aus einer Datei laden', 'akt', 'sich_import', 'Datei wählen …'],
+    ['Sicherung in diesem Browser', 'lokal'],
+    ['Vor jedem Firmware-Update sichert die Seite automatisch (Datei und Browser) und bietet danach an, fehlende Werte zurückzuholen. Nicht enthalten: Kalibrierung des Winkelsensors (macht die Referenzfahrt).', 'txt'],
     ['Firmware-Update'],
     ['Datei im OTA-Format (…ota.bin)', 'fw'],
   ];
@@ -243,6 +375,9 @@
       else if (typ === 'switch') r = '<button class="sw' + (val('switch/' + name, false) ? ' an' : '') + '" data-a="sw" data-v="' + esc(name) + '"><i></i></button>';
       else if (typ === 'button') r = '<button class="kl" data-a="btn" data-v="' + esc(name) + '">' + e[3] + '</button>';
       else if (typ === 'fw') r = '<button class="kl" data-a="fw">Datei wählen …</button>';
+      else if (typ === 'akt') r = '<button class="kl" data-a="' + name + '">' + e[3] + '</button>';
+      else if (typ === 'lokal') { const b = lokalLesen(); r = b ? '<button class="kl" data-a="sich_lokal">' + sichDatum(b) + ' laden</button>' : '<span class="grau">keine</span>'; }
+      else if (typ === 'txt') { h += '<p class="kl">' + lab + '</p>'; return; }
       else if (e[3] === 'dauer') r = '<span class="grau">' + dauer(num(name, NaN)) + '</span>';
       else r = '<span class="grau">' + esc(S[name] ? S[name].state : '–') + '</span>';
       h += '<div class="ez"><span>' + lab + '</span>' + r + '</div>';
@@ -322,6 +457,24 @@
       case 'sw': await sw(v, !val('switch/' + v, false)); break;
       case 'btn': if (v !== 'Neustart' || confirm('Gerät neu starten?')) { await druck(v); meldung('Gesendet'); } break;
       case 'fw': fwIn.click(); break;
+      // Sichern und Laden (ab 1.4.1)
+      case 'sich_export': {
+        const b = sicherungErstellen();
+        if (!b) { meldung('Noch keine Daten vom Gerät'); break; }
+        lokalSchreiben(b); datei(b); meldung('Gesichert'); zeichne();
+        break;
+      }
+      case 'sich_import': sichIn.click(); break;
+      case 'sich_lokal': await sicherungLaden(lokalLesen(), true); break;
+      case 'sich_zurueck': {
+        const b = angebot && angebot.b; angebot = null;
+        if (b) { delete b.vorUpdate; lokalSchreiben(b); await sicherungLaden(b, false); }
+        zeichne(); break;
+      }
+      case 'sich_nein': {
+        const b = lokalLesen(); if (b) { delete b.vorUpdate; lokalSchreiben(b); }
+        angebot = null; zeichne(); break;
+      }
       case 'esp': {    // Standardliste von ESPHome nachladen (braucht Internet im Browser)
         if (document.querySelector('esp-app')) break;
         if (!customElements.get('esp-app') && !document.getElementById('hz-espjs')) {
@@ -373,7 +526,7 @@
   }
 
   // ---------- Firmware-Update (ESPHome web_server OTA, POST /update) ----------
-  let fwLaeuft = false, fwIn = null;   // Dateiauswahl liegt ausserhalb von #hz, damit Neuzeichnen sie nicht löscht
+  let fwLaeuft = false, fwFertig = 0, fwIn = null, sichIn = null;   // Dateiauswahl liegt ausserhalb von #hz, damit Neuzeichnen sie nicht löscht
   function fwUpdate(f) {
     if (fwLaeuft) return;
     if (!/\.bin$/i.test(f.name)) { alert('Bitte eine .bin-Datei wählen.'); return; }
@@ -381,7 +534,11 @@
       alert('Das ist eine Datei im „Factory format“. Die ist nur für das erste Flashen per USB (web.esphome.io).\n\nFür das Update hier im Device Builder „Manual download“ → „OTA format“ wählen (Datei …ota.bin).');
       return;
     }
-    if (!confirm('Firmware „' + f.name + '“ (' + Math.round(f.size / 1024) + ' kB) hochladen?\n\nDas Gerät startet danach neu. Während des Updates die Seite offen lassen und den Strom nicht trennen.')) return;
+    if (!confirm('Firmware „' + f.name + '“ (' + Math.round(f.size / 1024) + ' kB) hochladen?\n\nVorher werden Wochenplan und Einstellungen gesichert (Datei und dieser Browser). Das Gerät startet danach neu. Während des Updates die Seite offen lassen und den Strom nicht trennen.')) return;
+    // ab 1.4.1: Sicherung vor dem Update; nach dem Neustart vergleicht nachUpdatePruefen() damit
+    const b = sicherungErstellen();
+    if (b) { b.vorUpdate = Date.now(); lokalSchreiben(b); datei(b); }
+    else if (!confirm('Die Einstellungen konnten nicht gesichert werden (noch keine Daten vom Gerät). Trotzdem aktualisieren?')) return;
     fwLaeuft = true;
     const fd = new FormData();
     fd.append('update', f, f.name);
@@ -390,6 +547,7 @@
     x.upload.onprogress = (e) => { if (e.lengthComputable) meldung('Update ' + Math.round((e.loaded / e.total) * 100) + ' %'); };
     x.onload = () => {
       fwLaeuft = false;
+      fwFertig = Date.now();
       if (x.status === 200 && /Successful/i.test(x.responseText)) meldung('Update erfolgreich – Gerät startet neu …');
       else alert('Update fehlgeschlagen: ' + (x.responseText || ('HTTP ' + x.status)));
     };
@@ -446,6 +604,7 @@
   .kal small{color:var(--grau);padding-bottom:4px}.kal button{border:none;background:none;border-radius:0;padding:8px 0}.kal .alt{color:var(--grau);opacity:.5}
   .kal .heute{outline:1px solid var(--grau);border-radius:50%}.kal .zw{background:#173246}.kal .ziel{background:var(--akz);color:#06131c;font-weight:700;border-radius:0 18px 18px 0}
   #hz-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#333;color:#fff;padding:10px 18px;border-radius:20px;opacity:0;transition:.2s;z-index:20;pointer-events:none}#hz-toast.an{opacity:1}
+  .hinw{border:1px solid var(--or)}
   esp-app{display:block;margin-top:20px}`;
 
   function init() {
@@ -459,6 +618,13 @@
     fwIn = $('<input type="file" accept=".bin" style="display:none">');
     document.body.appendChild(fwIn);
     fwIn.addEventListener('change', () => { const f = fwIn.files && fwIn.files[0]; fwIn.value = ''; if (f) fwUpdate(f); });
+    sichIn = $('<input type="file" accept=".json,application/json" style="display:none">');
+    document.body.appendChild(sichIn);
+    sichIn.addEventListener('change', () => {
+      const f = sichIn.files && sichIn.files[0]; sichIn.value = '';
+      if (!f) return;
+      f.text().then((t) => { let b; try { b = JSON.parse(t); } catch (e) { alert('Die Datei ist keine gültige Sicherung.'); return; } sicherungLaden(b, true); });
+    });
 
     document.body.addEventListener('click', (e) => {
       if (e.target === dlgEl) { dlg = null; zeichneDlg(); return; }
@@ -477,11 +643,12 @@
     });
 
     const es = new EventSource('/events');
-    es.onopen = () => { verbunden = true; plane(); };
+    es.onopen = () => { verbunden = true; offenSeit = Date.now(); pruefVersuche = 0; setTimeout(nachUpdatePruefen, 3000); plane(); };
     es.onerror = () => { verbunden = false; plane(); };
     es.addEventListener('state', (e) => {
       let d; try { d = JSON.parse(e.data); } catch (x) { return; }
       if (!d || !d.id) return;
+      d._t = Date.now();
       S[d.id] = d;
       if (d.id === 'text_sensor/Status') { try { st = JSON.parse(d.value || d.state); } catch (x) { /* ignorieren */ } }
       plane();
