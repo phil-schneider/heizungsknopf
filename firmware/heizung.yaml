@@ -27,6 +27,11 @@
 #  (Standard 10) vor und nach jedem Planwechsel gedimmt an, auch ausserhalb des Zeitfensters.
 #  Eine Taste weckt es immer: 60 s hell, dann wie oben.
 #
+#  TASTEN (ab 1.5.1): Im Bedienteil-Gehäuse v0.5 ist die Bedienplatine um 180° gedreht.
+#  Die obere Taste (+) hängt jetzt an der früheren MINUS-Leitung. Deshalb sind die Pins
+#  getauscht: PLUS = GPIO8, MINUS = GPIO2 (substitutions → pin_plus / pin_minus).
+#  Für ein Gehäuse v0.4 oder älter dort wieder pin_plus: GPIO2 und pin_minus: GPIO8 eintragen.
+#
 #  WINKELSENSOR AS5600 (ab 1.3.0, optional): Magnet auf dem oberen Wellenende des Motors,
 #  Modul an J7 (GND · 3V3 · SCL · SDA). Ist kein Sensor angeschlossen, arbeitet die Firmware
 #  genau wie 1.2.0 (sie sucht nur alle 5 s kurz am I2C-Bus). Mit Sensor:
@@ -67,12 +72,16 @@
 
 substitutions:
   name: heizung
-  version: "1.5.0"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.5.1"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
   speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
   homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
   homing_weg: "2350"      # so weit fährt die Referenzfahrt Richtung 7 (ganzer Drehbereich ✱ → 7 ≈ 2030 + Reserve)
   schritte_pro_grad: "6.89"   # am Knopf: 1600 Schritte/Motorumdrehung × 34/22 ÷ 360°
+  # Tasten am Bedienteil. Ab 1.5.1 für Gehäuse v0.5 (Platine um 180° gedreht) getauscht.
+  # Gehäuse v0.4 oder älter: pin_plus GPIO2, pin_minus GPIO8.
+  pin_plus: GPIO8
+  pin_minus: GPIO2
 
 esphome:
   name: ${name}
@@ -500,10 +509,10 @@ binary_sensor:
     web_server: {sorting_group_id: grp_diag, sorting_weight: 2}
 
   - platform: gpio
-    id: btn_up
+    id: btn_up                 # PLUS (obere Taste)
     internal: true
     pin:
-      number: GPIO2
+      number: ${pin_plus}
       mode:
         input: true
         pullup: true
@@ -514,10 +523,10 @@ binary_sensor:
       - delayed_off: 20ms
 
   - platform: gpio
-    id: btn_dn
+    id: btn_dn                 # MINUS (untere Taste)
     internal: true
     pin:
-      number: GPIO8
+      number: ${pin_minus}
       mode:
         input: true
         pullup: true
