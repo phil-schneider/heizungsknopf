@@ -52,6 +52,7 @@
     'number/Helligkeit', 'number/Helligkeit gedimmt', 'number/Vorladung gedimmt',
     'switch/Display gedimmt an', 'time/Display an von', 'time/Display an bis',
     'switch/Display aus im Urlaub', 'number/Display um Wechsel',          // ab 1.5.0
+    'switch/Tasten tauschen',                                               // ab 1.6.0
     'number/Temperatur Korrektur', 'number/Brenner Schwelle',
     'number/Position Stufe 7', 'number/Schritte je Stufe', 'number/Grenze Richtung 1',
     'number/Tempo hoch', 'number/Tempo runter', 'number/Strom Fahren', 'switch/SpreadCycle',
@@ -314,6 +315,8 @@
     ['Im Urlaub aus (Taste weckt)', 'switch', 'Display aus im Urlaub'],                          // ab 1.5.0
     ['Temperatur-Korrektur (°C)', 'number', 'Temperatur Korrektur', -15, 5, 0.5],
     ['Brenner-Schwelle (°C)', 'number', 'Brenner Schwelle', 25, 80, 1],
+    ['Bedienteil'],                                                                               // ab 1.6.0
+    ['Tasten tauschen (an für Gehäuse v0.5, aus für v0.4)', 'switch', 'Tasten tauschen'],
     ['Mechanik (Schritte ab Anschlag 7)'],
     ['Position Stufe 7', 'number', 'Position Stufe 7', 0, 1000, 1],
     ['Schritte je Stufe (7 → 1)', 'number', 'Schritte je Stufe', 10, 1000, 1],

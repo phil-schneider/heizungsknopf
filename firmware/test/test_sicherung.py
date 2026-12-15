@@ -1,4 +1,4 @@
-"""Test der Weboberfläche (ab 1.4.1, angepasst an 1.5.0): Einstellungen sichern/laden und Sicherung vor dem
+"""Test der Weboberfläche (ab 1.4.1, angepasst an 1.6.0): Einstellungen sichern/laden und Sicherung vor dem
 Firmware-Update.
 
 Braucht Python mit Playwright und Chromium (pip install playwright; playwright install chromium).
@@ -13,7 +13,8 @@ from playwright.sync_api import sync_playwright
 B = "http://127.0.0.1:8765"
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "test_ausgabe")
 os.makedirs(OUT, exist_ok=True)
-ANZAHL = 39          # Werte in der Sicherung (1.4.1: 37, ab 1.5.0 dazu Display aus im Urlaub, Display um Wechsel)
+ANZAHL = 40          # Werte in der Sicherung (1.4.1: 37, ab 1.5.0 dazu Display aus im Urlaub, Display um Wechsel,
+                     # ab 1.6.0 Tasten tauschen)
 
 
 def req(path, method="GET", data=None):
@@ -62,6 +63,7 @@ with sync_playwright() as p:
     req("/switch/Display%20gedimmt%20an/turn_on", "POST")
     req("/number/Display%20um%20Wechsel/set?value=15", "POST")          # ab 1.5.0
     req("/switch/Display%20aus%20im%20Urlaub/turn_off", "POST")         # ab 1.5.0
+    req("/switch/Tasten%20tauschen/turn_off", "POST")                   # ab 1.6.0
     pg.wait_for_timeout(800)
     eigen = st()
 
@@ -80,13 +82,15 @@ with sync_playwright() as p:
            and b["werte"]["time/Display an von"] == "06:30", "Zahl/Schalter/Uhrzeit im Export")
     pruefe(b["werte"].get("number/Display um Wechsel") == 15 and b["werte"].get("switch/Display aus im Urlaub") is False,
            "Neue Display-Werte (1.5.0) im Export")
+    pruefe(b["werte"].get("switch/Tasten tauschen") is False, "Tasten tauschen (1.6.0) im Export")
     pruefe("number/Stufe" not in b["werte"] and "switch/Testmodus" not in b["werte"], "Stufe/Testmodus nicht im Export")
-    pruefe(b["firmware"].startswith("1.5.0"), "Firmware im Export")
+    pruefe(b["firmware"].startswith("1.6.0"), "Firmware im Export")
     pg.wait_for_timeout(300)
     pg.screenshot(path=OUT + "/einst_sicherung.png", full_page=True)
     anz = pg.locator("input[data-n='Display um Wechsel']")
     pruefe(anz.count() == 1 and anz.input_value() == "15", "Feld „Gedimmt an um Planwechsel“ in Einstellungen → Anzeige")
     pruefe(pg.locator("button[data-v='Display aus im Urlaub']").count() == 1, "Schalter „Im Urlaub aus“ in Einstellungen → Anzeige")
+    pruefe(pg.locator("button[data-v='Tasten tauschen']").count() == 1, "Schalter „Tasten tauschen“ in Einstellungen → Bedienteil")
 
     # 2) Datenverlust simulieren, dann aus Datei laden
     req("/_reset", "POST")
@@ -99,7 +103,7 @@ with sync_playwright() as p:
     unterschied = [k for k in b["werte"] if str(s[k]) != str(eigen[k])]
     pruefe(not unterschied, "Import stellt alles wieder her " + str(unterschied))
     neu = log()[n_log:]
-    pruefe(len(neu) == 9, "Import sendet nur geänderte Werte (%d Anfragen)" % len(neu))
+    pruefe(len(neu) == 10, "Import sendet nur geänderte Werte (%d Anfragen)" % len(neu))
     pruefe(any("ändern sich" in d for d in dialoge), "Rückfrage vor dem Laden")
     pruefe(not any(x.get("id") == "button/Referenzfahrt" for x in neu), "keine Referenzfahrt ohne Richtungswechsel")
 

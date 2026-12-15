@@ -32,10 +32,11 @@ def default_state():
     for k, v in {"Zeitplan": True, "Boost": False, "Referenz taeglich": True, "Winkelsensor": True,
                  "Hand erkennen": True, "Schrittverlust korrigieren": True, "Display gedimmt an": False,
                  "Display aus im Urlaub": True,                         # ab 1.5.0
+                 "Tasten tauschen": True,                               # ab 1.6.0
                  "Testmodus": False, "Richtung umkehren": False, "SpreadCycle": True}.items():
         s["switch/" + k] = v
     s["sensor/Raumtemperatur"] = 21.4
-    s["text_sensor/Firmware"] = "1.5.0 (11.12.2026 10:00)"
+    s["text_sensor/Firmware"] = "1.6.0 (15.12.2026 08:00)"
     return s
 
 

@@ -27,10 +27,12 @@
 #  (Standard 10) vor und nach jedem Planwechsel gedimmt an, auch ausserhalb des Zeitfensters.
 #  Eine Taste weckt es immer: 60 s hell, dann wie oben.
 #
-#  TASTEN (ab 1.5.1): Im Bedienteil-Gehäuse v0.5 ist die Bedienplatine um 180° gedreht.
-#  Die obere Taste (+) hängt jetzt an der früheren MINUS-Leitung. Deshalb sind die Pins
-#  getauscht: PLUS = GPIO8, MINUS = GPIO2 (substitutions → pin_plus / pin_minus).
-#  Für ein Gehäuse v0.4 oder älter dort wieder pin_plus: GPIO2 und pin_minus: GPIO8 eintragen.
+#  TASTEN TAUSCHEN (ab 1.6.0): Schalter „Tasten tauschen“ in der Weboberfläche (Einstellungen →
+#  Bedienteil), ohne neu zu kompilieren. Im Bedienteil-Gehäuse v0.5 ist die Bedienplatine um 180°
+#  gedreht, die obere Taste (+) hängt dort an der Leitung MINUS (GPIO8). Standard: an (Gehäuse v0.5).
+#  Für Gehäuse v0.4 oder älter ausschalten. Die Pins sind wieder fest wie auf der Platine
+#  beschriftet: GPIO2 = Leitung PLUS (RJ45 Ader 7), GPIO8 = Leitung MINUS (Ader 8).
+#  (1.5.1 hatte die Pins fest im YAML getauscht.)
 #
 #  WINKELSENSOR AS5600 (ab 1.3.0, optional): Magnet auf dem oberen Wellenende des Motors,
 #  Modul an J7 (GND · 3V3 · SCL · SDA). Ist kein Sensor angeschlossen, arbeitet die Firmware
@@ -72,16 +74,12 @@
 
 substitutions:
   name: heizung
-  version: "1.5.1"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.6.0"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
   speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
   homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
   homing_weg: "2350"      # so weit fährt die Referenzfahrt Richtung 7 (ganzer Drehbereich ✱ → 7 ≈ 2030 + Reserve)
   schritte_pro_grad: "6.89"   # am Knopf: 1600 Schritte/Motorumdrehung × 34/22 ÷ 360°
-  # Tasten am Bedienteil. Ab 1.5.1 für Gehäuse v0.5 (Platine um 180° gedreht) getauscht.
-  # Gehäuse v0.4 oder älter: pin_plus GPIO2, pin_minus GPIO8.
-  pin_plus: GPIO8
-  pin_minus: GPIO2
 
 esphome:
   name: ${name}
@@ -509,10 +507,10 @@ binary_sensor:
     web_server: {sorting_group_id: grp_diag, sorting_weight: 2}
 
   - platform: gpio
-    id: btn_up                 # PLUS (obere Taste)
+    id: btn_up                 # Leitung PLUS (RJ45 Ader 7); obere Taste nur ohne „Tasten tauschen“
     internal: true
     pin:
-      number: ${pin_plus}
+      number: GPIO2
       mode:
         input: true
         pullup: true
@@ -523,10 +521,10 @@ binary_sensor:
       - delayed_off: 20ms
 
   - platform: gpio
-    id: btn_dn                 # MINUS (untere Taste)
+    id: btn_dn                 # Leitung MINUS (RJ45 Ader 8)
     internal: true
     pin:
-      number: ${pin_minus}
+      number: GPIO8
       mode:
         input: true
         pullup: true
@@ -556,6 +554,7 @@ stepper:
 # ---------------------------------------------------------------------
 # Tasten auswerten (alle 50 ms) + Menü-Timeout
 #   kurz PLUS / MINUS  -> taste(1) / taste(2)
+#   „Tasten tauschen“ (ab 1.6.0) vertauscht hier die beiden Leitungen
 #   beide gleichzeitig -> taste(3)   (normal: 0,8 s halten, im Menü: sofort)
 #   im Urlaub-Bildschirm: Taste halten = schnell zählen
 # ---------------------------------------------------------------------
@@ -567,7 +566,10 @@ interval:
           static bool halten_p = false, halten_m = false;
           static uint32_t t_p = 0, t_m = 0, t_kombi = 0, t_rep = 0;
           const uint32_t ms = millis();
-          const bool p = id(btn_up).state, m = id(btn_dn).state;
+          // ab 1.6.0: Leitungen PLUS/MINUS tauschen (Gehäuse v0.5, Platine gedreht)
+          const bool tausch = id(tasten_tausch).state;
+          const bool p = tausch ? id(btn_dn).state : id(btn_up).state;
+          const bool m = tausch ? id(btn_up).state : id(btn_dn).state;
 
           if (p && m) {
             if (!kombi) { kombi = true; kombi_fertig = false; t_kombi = ms; }
@@ -1876,6 +1878,17 @@ switch:
     on_turn_off:
       - script.execute: test_ende
     web_server: {sorting_group_id: grp_test, sorting_weight: 1}
+
+  # Ab 1.6.0: PLUS und MINUS am Bedienteil tauschen, ohne neu zu kompilieren.
+  # An für Gehäuse v0.5 (Bedienplatine um 180° gedreht), aus für v0.4 und älter.
+  - platform: template
+    id: tasten_tausch
+    name: "Tasten tauschen"
+    icon: mdi:swap-vertical
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 8}
 
   - platform: template
     id: richtung_inv

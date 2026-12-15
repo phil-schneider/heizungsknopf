@@ -49,7 +49,7 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 | Winkelsensor AS5600 (optional) | 🔄 Druckteile v0.4b und Firmware fertig, Sensor bestellt, noch nicht eingebaut |
 | Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
-| Firmware | ✅ Version 1.5.1: Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten passend zum Bedienteil-Gehäuse v0.5, optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
+| Firmware | ✅ Version 1.6.0: Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten per Schalter tauschbar (für Bedienteil-Gehäuse v0.5), optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
 | Zusammenbau | ✅ fertig |
 | Test der Hardware | ✅ alles funktioniert |
 
@@ -216,7 +216,7 @@ Ab Firmware 1.1.1 stellt die Firmware den Motorstrom über die UART-Verbindung e
 | IO1 | DIR (Richtung) |
 | IO3 | ENN (Motortreiber ein/aus) |
 | IO4 / IO21 | I2C SDA / SCL (Display und Sensor im Bedienteil) |
-| IO8 / IO2 | Taste PLUS / Taste MINUS (ab Firmware 1.5.1 für Gehäuse v0.5; vorher IO2 = PLUS, IO8 = MINUS) |
+| IO2 / IO8 | Leitung PLUS / Leitung MINUS (mit „Tasten tauschen“, ab Firmware 1.6.0, umgekehrt; nötig für Gehäuse v0.5) |
 | IO5 | Endschalter (Reserve) |
 | IO6 | DS18B20 |
 | IO7 | Status-LED |
@@ -329,7 +329,7 @@ Das Gehäuse v0.4 ist 124 mm hoch, weil Display und Bedienplatine übereinander 
 
 - **Netzwerkkabel:** Der Stecker liegt im Gehäuse hinter dem Display. Er wird durch eine Öffnung in der Oberseite (15 × 17,8 mm) eingesteckt, das Kabel kommt oben heraus.
 - **Display:** Fenster, Haken und Klammern sind gleich wie in v0.4. Statt der Führungsleisten führen die Seitenwände das Display. Die vier Litzen vom Display zu J2 müssen neu und länger sein (ca. 8 cm), weil J2 jetzt rechts sitzt.
-- **Tasten:** Die obere Taste ist jetzt die bisherige MINUS-Taste. Die Kappen bleiben (+ oben, − unten), die **Firmware tauscht die beiden Tasten ab Version 1.5.1**. Der Kragen der Kappen ist 14 statt 15,5 mm groß.
+- **Tasten:** Die obere Taste ist jetzt die bisherige MINUS-Taste. Die Kappen bleiben (+ oben, − unten), in der Weboberfläche muss deshalb **„Tasten tauschen“** an sein (ab Firmware 1.6.0, Standard an; Einstellungen → Bedienteil). Der Kragen der Kappen ist 14 statt 15,5 mm groß.
 - **Nur 4 Schrauben**, alle durch die Platine: unten 2× M3 × 14 in die Dome, oben 2× M3 × 12 mit Mutter M3 vorne auf der Platine. Dazu 2× M3 × 6 für die Displayklammern. Gewindeeinsätze: 2 Platinendome, 2 Klammerdome.
 - **Gitterhalter und Gegenplatte** bleiben wie bisher.
 
@@ -406,6 +406,7 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 | **1.4.1** | 10.12.2026 | **Einstellungen sichern und laden** (nur Weboberfläche): Wochenplan und alle Einstellungen als Datei sichern und wieder laden. Vor jedem Firmware-Update über die Weboberfläche sichert die Seite automatisch und bietet nach dem Neustart „Wiederherstellen“ an, falls Werte fehlen. Die Gerätefunktionen sind unverändert. |
 | **1.5.0** | 11.12.2026 | **Display im Urlaub aus:** Ohne Bedienung bleibt es im Urlaub aus, auch im Zeitfenster (Schalter „Im Urlaub aus“). **Display an um Planwechsel:** Bei laufendem Wochenplan ist es vor und nach jedem Wechsel gedimmt an (Standard ±10 Minuten, einstellbar 0–60). Beide Werte sind in der Sicherung enthalten. |
 | **1.5.1** | 14.12.2026 | **Tasten getauscht** für das Bedienteil-Gehäuse v0.5 (Bedienplatine um 180° gedreht): PLUS jetzt an GPIO8, MINUS an GPIO2. Die Pins stehen in `heizung.yaml` unter `substitutions` (`pin_plus`, `pin_minus`). Sonst unverändert. |
+| **1.6.0** | 15.12.2026 | **Schalter „Tasten tauschen“** (Einstellungen → Bedienteil): tauscht PLUS und MINUS ohne neu zu kompilieren. Standard an, passend zum Gehäuse v0.5; für Gehäuse v0.4 ausschalten. Die Pins im YAML sind wieder wie auf der Platine (GPIO2 PLUS, GPIO8 MINUS). Der Schalter ist in der Sicherung enthalten. |
 
 **Beim Update beachten:**
 
@@ -417,6 +418,7 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 - **Auf 1.4.1 oder neuer:** Normalerweise bleiben Wochenplan und Einstellungen bei einem Update über WLAN (OTA) erhalten. Gelöscht werden sie, wenn man per USB mit der Datei im „Factory format“ flasht oder den Speicher löscht. Weil die Seite bis 1.4.0 noch nicht selbst sichert, vor diesem Update Wochenplan und Einstellungen notieren oder abfotografieren. Danach einmal unter Einstellungen „Sichern“ drücken; ab dann sichert die Seite vor jedem Update selbst.
 - **Auf 1.5.0:** nichts zu tun. Im Urlaub ist das Display jetzt ohne Bedienung aus, und mit Wochenplan ist es 10 Minuten vor und nach jedem Wechsel gedimmt an. Wer das nicht möchte, schaltet „Im Urlaub aus“ ab bzw. stellt „Gedimmt an um Planwechsel“ auf 0.
 - **Auf 1.5.1:** nur mit dem Bedienteil-Gehäuse v0.5. Wer noch ein Gehäuse v0.4 oder älter hat, trägt in `heizung.yaml` unter `substitutions` wieder `pin_plus: GPIO2` und `pin_minus: GPIO8` ein, sonst sind + und − vertauscht.
+- **Auf 1.6.0:** „Tasten tauschen“ ist zuerst an (richtig für Gehäuse v0.5). Wer noch ein Gehäuse v0.4 oder älter hat, schaltet es unter Einstellungen → Bedienteil aus.
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
 
@@ -618,7 +620,7 @@ Noch offen:
 
 - **Bedienteil-Gehäuse v0.4 drucken:** zuerst den Display-Testrahmen drucken und prüfen, ob das Sichtfenster genau passt, dann Schale und Rückdeckel drucken.
 - **Firmware: Stufen immer aus derselben Richtung anfahren**, weil Kappe und Zahnräder etwas Spiel haben.
-- **Firmware am Ofen testen** (1.5.1, enthält die Motor-Änderungen aus 1.1.1): Kommt der Motor mit 1,1 A, SpreadCycle und 150 Schritten/s sicher von 3 nach 1? Sonst „Strom Fahren“ bis 1400 mA erhöhen oder „Tempo runter“ weiter senken.
+- **Firmware am Ofen testen** (1.6.0, enthält die Motor-Änderungen aus 1.1.1): Kommt der Motor mit 1,1 A, SpreadCycle und 150 Schritten/s sicher von 3 nach 1? Sonst „Strom Fahren“ bis 1400 mA erhöhen oder „Tempo runter“ weiter senken.
 - **Feinabgleich im Alltag:** Position Stufe 7 und die Schritte je Stufe an den Markierungen nachstellen, falls eine Stufe nicht genau getroffen wird.
 - **Kappe v0.4 drucken** und aufsetzen.
 - **Display-Verhalten von 1.5.0 im Alltag prüfen:** Ist das Display im Urlaub aus und um die Planwechsel gedimmt an? Ist gedimmt um die Wechsel hell genug, oder soll es dort hell sein?
