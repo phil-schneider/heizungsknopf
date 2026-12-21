@@ -40,6 +40,12 @@
 #  Intern ist das weiterhin der Schalter „Zeitplan“ (an = Wochenplan, aus = Manuell); der Name
 #  bleibt, damit der gespeicherte Zustand und alte Sicherungen weiter passen.
 #
+#  MANUELL IM WOCHENPLAN (ab 1.10.0): Ein Wechsel im Plan kann statt einer Stufe „Manuell“ sein
+#  (Text „17:00=M“, im Web im Tagesplan die Taste „M“). Ab dieser Zeit verstellt der Plan nichts:
+#  Die Stufe bleibt, wie sie gerade ist, und eine Stufe von Hand (Taste, Web, Drehen am Knopf) gilt
+#  bis zum nächsten Wechsel mit Stufe. Erst der setzt wieder seine Stufe. Boost und Urlaub gehen wie
+#  sonst. Wie der Modus Manuell, nur auf bestimmte Zeiten im Plan beschränkt.
+#
 #  TASTEN TAUSCHEN (ab 1.6.0): Schalter „Tasten tauschen“ in der Weboberfläche (Einstellungen →
 #  Bedienteil), ohne neu zu kompilieren. Im Bedienteil-Gehäuse v0.5 ist die Bedienplatine um 180°
 #  gedreht, die obere Taste (+) hängt dort an der Leitung MINUS (GPIO8). Standard: an (Gehäuse v0.5).
@@ -105,7 +111,7 @@
 
 substitutions:
   name: heizung
-  version: "1.9.0"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.10.0"       # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
   speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
   homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
@@ -1057,9 +1063,15 @@ interval:
           id(hand_zaehler) += 1;
           ESP_LOGI("as5600", "Von Hand gedreht: %d Schritte ab 7 -> Stufe %s", p_s, hz::hs_text(s).c_str());
           // wie ein Tastendruck: Boost endet, Übersteuerung bis zum nächsten Planwechsel
+          // (ab 1.10.0 nicht im Abschnitt „Manuell“ des Plans: dort verstellt der Plan ohnehin nichts)
           id(boost_ende) = 0;
           id(basis_hs) = s;
-          id(manuell) = (id(urlaub_ende) != 0) || (id(zeitplan).state && hz::hat_plan());
+          {
+            auto jetzt = id(uhr).now();
+            const bool plan_m = jetzt.is_valid() &&
+                                hz::plan_manuell_um(hz::wtag_mo0(jetzt.day_of_week), jetzt.hour * 60 + jetzt.minute);
+            id(manuell) = (id(urlaub_ende) != 0) || (id(zeitplan).state && hz::hat_plan() && !plan_m);
+          }
           id(stufe_hs) = s;                // schon setzen: neu_berechnen sieht dann keine Änderung
           id(hand_aktiv) = true;           // Motor fährt nicht auf die genaue Stufenposition nach
           id(as_blockiert) = false;
@@ -1088,6 +1100,7 @@ script:
   # Reihenfolge: Boost > Urlaub > manuell > Wochenplan > unverändert
   # basis_hs ist die Stufe von Hand bzw. aus dem Plan. Ab 1.8.0 überschreibt der Urlaub basis_hs
   # nicht mehr: Im Modus Manuell gilt nach dem Urlaub wieder die zuletzt gewählte Stufe.
+  # Ab 1.10.0: Steht der Plan gerade auf „Manuell“, bleibt basis_hs unverändert.
   - id: neu_berechnen
     then:
       - lambda: |-
@@ -1107,7 +1120,7 @@ script:
           } else {
             if (!id(manuell) && id(urlaub_ende) == 0 && id(zeitplan).state && zeit_ok) {
               int l = hz::stufe_um(hz::wtag_mo0(now.day_of_week), now.hour * 60 + now.minute);
-              if (l >= 0) id(basis_hs) = l;
+              if (l >= hz::HS_MIN) id(basis_hs) = l;   // -1 = kein Plan, PLAN_MANUELL = Stufe lassen
             }
             ziel = id(basis_hs);
           }
@@ -1161,7 +1174,11 @@ script:
           id(boost_ende) = 0;                       // Handeingriff beendet den Boost
           id(basis_hs) = s;
           // Übersteuerung merken, wenn sonst Plan oder Urlaub die Stufe vorgeben würde
-          id(manuell) = (id(urlaub_ende) != 0) || (id(zeitplan).state && hz::hat_plan());
+          // (ab 1.10.0: im Abschnitt „Manuell“ des Plans nicht – dort bleibt die Stufe ohnehin)
+          auto now = id(uhr).now();
+          const bool plan_m = now.is_valid() &&
+                              hz::plan_manuell_um(hz::wtag_mo0(now.day_of_week), now.hour * 60 + now.minute);
+          id(manuell) = (id(urlaub_ende) != 0) || (id(zeitplan).state && hz::hat_plan() && !plan_m);
           id(neu_berechnen).execute();
           id(motor_fahren).execute();               // auch bei gleicher Stufe (nach Handstellung) ausrichten
 
@@ -1216,9 +1233,11 @@ script:
           const bool zeit_ok = now.is_valid();
           char nt[8] = "";
           const char *nd = "";
-          int ns = -2;                     // Halbstufen; -2 = kein Wechsel (im JSON -1)
+          int ns = -2;                     // Halbstufen; -2 = kein Wechsel (im JSON -1), 0 = Manuell (ab 1.10.0)
+          bool pm = false;                 // ab 1.10.0: der Plan steht gerade auf „Manuell“
           if (zeit_ok && id(zeitplan).state && id(urlaub_ende) == 0) {
             int t, m, s, v;
+            pm = hz::plan_manuell_um(hz::wtag_mo0(now.day_of_week), now.hour * 60 + now.minute);
             if (hz::naechster(hz::wtag_mo0(now.day_of_week), now.hour * 60 + now.minute, t, m, s, v)) {
               snprintf(nt, sizeof(nt), "%02d:%02d", m / 60, m % 60);
               if (v > 0) nd = hz::WT[t];
@@ -1228,13 +1247,14 @@ script:
           // as: Winkelsensor (-2 aus, -1 ungeprüft, 0 fehlt, 1 ok, 2 kein Magnet, 3 schwach, 4 zu nah)
           // ak: Sensor kalibriert und benutzt, hd: Stellung von Hand, bl: Motor blockiert
           // fk (ab 1.9.0): Funk-Thermometer 0 aus, 1 sucht, 2 ok, 3 kein Signal
+          // pm (ab 1.10.0): 1 = Abschnitt „Manuell“ im Wochenplan läuft; ns 0 = nächster Wechsel ist „Manuell“
           const bool f_an = id(funk_sw).state;
           const int fk = hz::funk_zustand(f_an, hz::mac_zahl(id(funk_mac).state) != 0,
                                           hz::funk_frisch(f_an, id(funk_ms), millis()));
-          char b[340];
+          char b[360];
           snprintf(b, sizeof(b),
                    "{\"s\":%s,\"b\":%s,\"zp\":%d,\"ov\":%d,\"be\":%u,\"ue\":%u,\"t\":%u,\"h\":%d,\"hl\":%d,\"hf\":%d,"
-                   "\"tu\":%d,\"tm\":%d,\"nd\":\"%s\",\"nt\":\"%s\",\"ns\":%s,\"as\":%d,\"ak\":%d,\"hd\":%d,\"bl\":%d,\"fk\":%d}",
+                   "\"tu\":%d,\"tm\":%d,\"nd\":\"%s\",\"nt\":\"%s\",\"ns\":%s,\"as\":%d,\"ak\":%d,\"hd\":%d,\"bl\":%d,\"fk\":%d,\"pm\":%d}",
                    hz::hs_text(id(stufe_hs), false).c_str(), hz::hs_text(id(ziel_hs), false).c_str(),
                    id(zeitplan).state ? 1 : 0, id(manuell) ? 1 : 0,
                    (unsigned) id(boost_ende), (unsigned) id(urlaub_ende),
@@ -1242,7 +1262,7 @@ script:
                    id(homing_fehler) ? 1 : 0, id(tmc_status), id(testmodus).state ? 1 : 0, nd, nt,
                    ns >= 0 ? hz::hs_text(ns, false).c_str() : "-1",
                    id(as_sw).state ? id(as_status) : -2, id(as_aktiv) ? 1 : 0, id(hand_aktiv) ? 1 : 0,
-                   id(as_blockiert) ? 1 : 0, fk);
+                   id(as_blockiert) ? 1 : 0, fk, pm ? 1 : 0);
           id(status_ts).publish_state(b);
 
   # Motorstrom über UART einstellen, in mA (interne Referenz, R9 spielt keine Rolle mehr).
@@ -1579,7 +1599,11 @@ script:
                     id(zeige_hinweis).execute("Manueller Modus", "Stufe bleibt fest");
                   } else {
                     id(zeitplan).turn_on();               // neu_berechnen läuft dabei sofort
-                    if (id(urlaub_ende) == 0 && id(uhr).now().is_valid() && hz::hat_plan())
+                    auto jetzt = id(uhr).now();
+                    if (id(urlaub_ende) == 0 && jetzt.is_valid() && hz::hat_plan() &&
+                        hz::plan_manuell_um(hz::wtag_mo0(jetzt.day_of_week), jetzt.hour * 60 + jetzt.minute))
+                      id(zeige_hinweis).execute("Wochenplan", "Manuell laut Plan");   // ab 1.10.0
+                    else if (id(urlaub_ende) == 0 && jetzt.is_valid() && hz::hat_plan())
                       id(zeige_hinweis).execute("Wochenplan", "Stufe " + hz::hs_text(id(ziel_hs)) + " laut Plan");
                     else
                       id(zeige_hinweis).execute("Wochenplan", "folgt dem Plan");
@@ -2313,7 +2337,7 @@ button:
     web_server: {sorting_group_id: grp_diag, sorting_weight: 10}
 
 # Wochenplan: ein Text pro Tag, Format "06:00=5 08:30=2 17:00=5.5 22:30=1" (max. 6 Wechsel,
-# halbe Stufen mit Punkt: 5.5 = Stufe 5½)
+# halbe Stufen mit Punkt: 5.5 = Stufe 5½; ab 1.10.0 "17:00=M" = ab 17:00 Manuell, Plan verstellt nichts)
 text:
   # Ab 1.9.0: Bluetooth-Adresse des Funk-Thermometers, leer = automatisch suchen.
   # Schreibweise egal (A4:C1:38:2B:54:0E, a4-c1-…, A4C1382B540E), wird als AA:BB:CC:DD:EE:FF gespeichert.
@@ -2712,13 +2736,15 @@ display:
       char z[20];
       if (nv > 0) snprintf(z, sizeof(z), "%s %02d:%02d", hz::WT[nt], nm / 60, nm % 60);
       else snprintf(z, sizeof(z), "%02d:%02d", nm / 60, nm % 60);
-      char s2[8];
-      snprintf(s2, sizeof(s2), "%s", hz::hs_text(ns).c_str());   // ns in Halbstufen: "5" oder "5,5"
-      if (id(manuell)) {
-        it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "%s > %s", z, s2);
-        it.print(127, y, id(f_mini), TextAlign::BASELINE_RIGHT, id(hand_aktiv) ? "von Hand" : "geändert");
-      } else if (nv > 0) {
-        it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "%s > Stufe %s", z, s2);
+      // ab 1.10.0: Abschnitt „Manuell“ im Plan -> rechts „manuell“; nächster Eintrag „Manuell“ -> „> Manuell“
+      const bool plan_m = hz::plan_manuell_um(hz::wtag_mo0(now.day_of_week), now.hour * 60 + now.minute);
+      if (id(manuell) || plan_m) {                // kurz, damit rechts der Zusatz Platz hat
+        const std::string s2 = ns == hz::PLAN_MANUELL ? std::string("M") : hz::hs_text(ns);
+        it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "%s > %s", z, s2.c_str());
+        it.print(127, y, id(f_mini), TextAlign::BASELINE_RIGHT,
+                 id(manuell) ? (id(hand_aktiv) ? "von Hand" : "geändert") : "manuell");
+      } else if (ns == hz::PLAN_MANUELL) {
+        it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "%s > Manuell", z);
       } else {
-        it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "%s > Stufe %s", z, s2);
+        it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "%s > Stufe %s", z, hz::hs_text(ns).c_str());
       }

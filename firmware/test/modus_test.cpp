@@ -1,4 +1,4 @@
-// Test Modus Wochenplan / Manuell (ab 1.8.0): bindet die Lambda-Texte aus heizung.yaml unverändert ein
+// Test Modus Wochenplan / Manuell (ab 1.8.0) und Wechsel „Manuell“ im Plan (ab 1.10.0): bindet die Lambda-Texte aus heizung.yaml unverändert ein
 // (neu_berechnen, manuell_setzen, urlaub_setzen, Minutentakt on_time) und lässt die Uhr minutenweise laufen.
 // Aufruf im Ordner firmware/test:
 //   python3 modus_extract.py && g++ -std=c++17 -o modus_test modus_test.cpp && ./modus_test
@@ -129,6 +129,56 @@ int main() {
   bis(5, 12, 0);  erwarte("Urlaub zu Ende: Planstufe 2", stufe_hs, 4);
   bis(5, 13, 0);  manuell_setzen_f(12); bis(5, 16, 59); erwarte("von Hand 6 bis zum Wechsel", stufe_hs, 12);
   bis(5, 17, 0);  erwarte("Wechsel 17:00 übersteuert: 5", stufe_hs, 10);
+
+  // ---------- ab 1.10.0: Wechsel „Manuell“ im Wochenplan ----------
+  puts("Plan lesen mit „Manuell“ (ab 1.10.0):");
+  hz::parse_tag(0, "22:30=1 17:00=m 06:00=5 08:30=2");
+  pruef++; if (!(hz::plan[0].n == 4 && hz::plan[0].w[2].minute == 17 * 60 && hz::plan[0].w[2].stufe == hz::PLAN_MANUELL &&
+                 hz::plan[0].w[3].stufe == 2)) { fehler++; puts("  FEHLER sortiert/klein m"); } else puts("  ok  17:00=m gelesen und sortiert");
+  hz::parse_tag(0, "06:00=5,17:00=M;22:30=1.5 xx 23:00=9");
+  pruef++; if (!(hz::plan[0].n == 3 && hz::plan[0].w[1].stufe == hz::PLAN_MANUELL && hz::plan[0].w[2].stufe == 3)) { fehler++; puts("  FEHLER Trennzeichen"); }
+  else puts("  ok  Trennzeichen , ; und ungültige Einträge");
+  pruef++; if (hz::stufe_um(0, 18 * 60) != hz::PLAN_MANUELL || !hz::plan_manuell_um(0, 18 * 60) || hz::plan_manuell_um(0, 7 * 60)) { fehler++; puts("  FEHLER stufe_um"); }
+  else puts("  ok  stufe_um / plan_manuell_um");
+  {
+    int t, mi, st_, v;
+    pruef++;
+    if (!hz::naechster(0, 7 * 60, t, mi, st_, v) || mi != 17 * 60 || st_ != hz::PLAN_MANUELL || hz::plan_text(st_) != "Manuell" ||
+        hz::plan_text(7) != "3,5") { fehler++; puts("  FEHLER naechster/plan_text"); }
+    else puts("  ok  nächster Wechsel 17:00 = Manuell");
+  }
+
+  const char *PLAN_M = "06:00=5 08:30=2 17:00=M 22:30=1";
+  for (int d = 0; d < 7; d++) hz::parse_tag(d, PLAN_M);
+  puts("Wochenplan mit „17:00=M“:");
+  bis(6, 16, 0);  erwarte("So 16:00 Plan 2", stufe_hs, 4);
+  bis(6, 17, 0);  erwarte("17:00 Manuell: Stufe bleibt 2", stufe_hs, 4);
+  bis(6, 17, 30); manuell_setzen_f(8); erwarte("Taste auf 4", stufe_hs, 8);
+  pruef++; if (manuell) { fehler++; puts("  FEHLER im Abschnitt Manuell gilt die Stufe nicht als „geändert“"); }
+  else puts("  ok  keine Übersteuerung nötig (Plan verstellt ohnehin nichts)");
+  neu_berechnen.execute(); erwarte("neu_berechnen (z. B. Neustart) lässt 4", stufe_hs, 8);
+  boost_ende = (uint32_t) JETZT + 1800; neu_berechnen.execute(); erwarte("Boost im Abschnitt Manuell: 7", stufe_hs, 14);
+  bis(6, 18, 1);  erwarte("nach dem Boost wieder 4", stufe_hs, 8);
+  bis(6, 22, 29); erwarte("bis 22:29 bleibt 4", stufe_hs, 8);
+  bis(6, 22, 30); erwarte("22:30 Plan setzt wieder: 1", stufe_hs, 2);
+  bis(7, 16, 50); manuell_setzen_f(12); erwarte("Mo 16:50 von Hand 6 (vor dem Abschnitt)", stufe_hs, 12);
+  bis(7, 17, 0);  erwarte("17:00 Manuell: 6 bleibt", stufe_hs, 12);
+  pruef++; if (manuell) { fehler++; puts("  FEHLER Übersteuerung nicht beendet"); } else puts("  ok  Übersteuerung mit dem Wechsel beendet");
+  bis(7, 22, 30); erwarte("22:30 Plan: 1", stufe_hs, 2);
+
+  puts("Urlaub und Moduswechsel im Abschnitt Manuell:");
+  bis(8, 17, 10); manuell_setzen_f(9); erwarte("Di 17:10 von Hand 4,5", stufe_hs, 9);
+  urlaub_setzen_f(1); erwarte("Urlaub: 1", stufe_hs, 2);
+  urlaub_setzen_f(0); erwarte("Urlaub beendet im Abschnitt Manuell: wieder 4,5", stufe_hs, 9);
+  modus(false); bis(8, 18, 0); manuell_setzen_f(11); erwarte("Modus Manuell, von Hand 5,5", stufe_hs, 11);
+  modus(true); erwarte("zurück auf Wochenplan im Abschnitt Manuell: 5,5 bleibt", stufe_hs, 11);
+  bis(8, 22, 30); erwarte("22:30 Plan: 1", stufe_hs, 2);
+
+  puts("Ganzer Tag Manuell (nur „00:00=M“ am Mittwoch):");
+  hz::parse_tag(2, "00:00=M");
+  bis(9, 7, 0);   manuell_setzen_f(6); erwarte("Mi 07:00 von Hand 3", stufe_hs, 6);
+  bis(9, 23, 59); erwarte("bleibt den ganzen Tag 3", stufe_hs, 6);
+  bis(10, 6, 0);  erwarte("Do 06:00 Plan: 5", stufe_hs, 10);
 
   printf("\n%d Prüfungen, %d Fehler\n", pruef, fehler);
   return fehler ? 1 : 0;

@@ -22,7 +22,7 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 > [!IMPORTANT]
 > **Neu (21. Dezember 2026): Funk-Thermometer – Firmware 1.9.0.**
 > Optional misst ein **ThermoPro TP357S** (Bluetooth-Thermo-Hygrometer, ca. 15 €) die Raumtemperatur irgendwo im Raum statt des Fühlers im Bedienteil direkt am warmen Ofen. Der ESP32-C3 hört die Bluetooth-Werbung des Thermometers nur mit; es braucht keine zusätzliche Hardware und kein Koppeln. Display, Weboberfläche und Verlauf zeigen dann die Werte des Thermometers. Details unter [Funk-Thermometer](#8-das-funk-thermometer-optional).
-> Ebenfalls neu seit 1.6.0: der **Verlauf** der letzten 14 Tage (1.7.0) und der **Modus Wochenplan / Manuell** (1.8.0), siehe [Versionen der Firmware](#versionen-der-firmware).
+> Ebenfalls neu seit 1.6.0: der **Verlauf** der letzten 14 Tage (1.7.0), der **Modus Wochenplan / Manuell** (1.8.0) und ein Planeintrag **„Manuell“** im Wochenplan (1.10.0, 22. Dezember 2026), siehe [Versionen der Firmware](#versionen-der-firmware).
 
 > [!IMPORTANT]
 > **Neu (10. Dezember 2026): kleineres Bedienteil-Gehäuse v0.5 – Entwurf, noch nicht gedruckt.**
@@ -55,7 +55,7 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 | Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
 | Funk-Thermometer ThermoPro TP357S (optional) | 🔄 Firmware 1.9.0 fertig, Thermometer gekauft, noch nicht am Gerät getestet |
-| Firmware | ✅ Version 1.9.0: Funk-Thermometer (optional), Verlauf der letzten 14 Tage, Modus Wochenplan / Manuell, Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten per Schalter tauschbar (für Bedienteil-Gehäuse v0.5), optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
+| Firmware | ✅ Version 1.10.0: Planeintrag „Manuell“ im Wochenplan, Funk-Thermometer (optional), Verlauf der letzten 14 Tage, Modus Wochenplan / Manuell, Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten per Schalter tauschbar (für Bedienteil-Gehäuse v0.5), optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
 | Zusammenbau | ✅ fertig |
 | Test der Hardware | ✅ alles funktioniert |
 
@@ -378,6 +378,7 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Stufen 1 bis 7.** ✱ (nur Zündflamme) fährt die Firmware ab Version 1.1.1 nicht mehr an.
 - **Halbe Stufen (ab 1.4.0):** Neben 1 bis 7 auch 1½ bis 6½. Am Display steht das ½ als kleiner Bruch neben der Stufe, im Browser gibt es einen Regler in halben Schritten mit − und +. Die Tasten am Bedienteil schalten je eine halbe Stufe. Eine halbe Stufe ist die halbe „Schritte je Stufe“.
 - **Wochenplan:** pro Wochentag bis zu 6 Wechsel, eingetragen als Text, z. B. `06:00=5 08:30=2 17:00=5.5 22:30=1` (Uhrzeit = Stufe, halbe Stufen mit Punkt).
+- **„Manuell“ im Wochenplan (ab 1.10.0):** Ein Wechsel kann statt einer Stufe „Manuell“ sein (`17:00=M`, im Tagesplan die Taste „M“). Ab dieser Zeit verstellt der Plan nichts: Die Stufe bleibt, wie sie ist, eine Stufe von Hand gilt bis zum nächsten Wechsel mit Stufe. Ein ganzer Tag „Manuell“ geht mit `00:00=M`.
 - **Modus Wochenplan / Manuell (ab 1.8.0):** Im Modus **Wochenplan** gilt eine Stufe, die man mit + / − am Bedienteil oder im Browser wählt, bis zum nächsten Eintrag im Plan. Im Modus **Manuell** bleibt die gewählte Stufe, der Wochenplan verstellt nichts (auch nicht nach einem Urlaub). Umschalten am Bedienteil (Menü → „Modus“) oder im Browser (Karte „Modus“ über der Stufe).
 - **Boost:** für eine einstellbare Dauer auf eine einstellbare Stufe (im Browser auch „+30 Minuten“).
 - **Urlaub:** eine eigene, meist niedrige Stufe für eine Anzahl Tage; ab einer einstellbaren Uhrzeit am Rückkehrtag wird wieder normal geheizt.
@@ -418,6 +419,7 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 | **1.7.0** | 20.12.2026 | **Verlauf** der letzten 14 Tage auf der Startseite: Raumtemperatur je Stunde, jeder Stufenwechsel, Brennerzeit; Zeiträume 24 h / 3 / 7 / 14 Tage. Im hellen Design sind gewählte Knöpfe hell statt dunkelblau. (Kompiliert nicht mit ESPHome 2026.12, dafür 1.8.0 nehmen.) |
 | **1.8.0** | 20.12.2026 | **Modus Wochenplan / Manuell** deutlicher: Menüpunkt „Modus“ am Display, Karte „Modus“ im Web mit Erklärung. Im Modus Manuell verstellt der Plan nichts mehr, auch nicht während eines Urlaubs, und nach dem Urlaub kommt die zuletzt gewählte Stufe zurück. Kompiliert mit **ESPHome 2026.12** (Fehler „'hz' was not declared“ behoben). |
 | **1.9.0** | 21.12.2026 | **Funk-Thermometer ThermoPro TP357S** (optional, Bluetooth LE): Solange es sendet, kommen Raumtemperatur und Luftfeuchte von ihm, sonst vom Bedienteil. Sucht das Thermometer selbst oder nimmt eine eingetragene MAC. Neue Karte in den Einstellungen, Info-Seite 6 „Funk“, Hinweis „Thermometer?“ am Display, wenn es ausbleibt. Der SHT40 im Bedienteil heisst jetzt „Temperatur Bedienteil“. Sicherung mit 42 Werten. |
+| **1.10.0** | 22.12.2026 | **Planeintrag „Manuell“:** Ein Wechsel im Wochenplan kann „Manuell“ sein (`17:00=M`); bis zum nächsten Wechsel mit Stufe verstellt der Plan nichts, Tasten und Drehen von Hand gelten bis dorthin. Im Web je Wechsel eine Taste „M“, der Abschnitt ist in der Tagesleiste gestreift; Display-Fusszeile „> Manuell“ bzw. rechts „manuell“. Enthält 1.9.0. |
 
 **Beim Update beachten:**
 
@@ -433,6 +435,7 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 - **Auf 1.7.0 oder neuer:** nichts zu tun. Der Verlauf beginnt leer und füllt sich stündlich. Mit ESPHome 2026.12 oder neuer gleich 1.8.0 oder neuer nehmen.
 - **Auf 1.8.0:** nichts zu tun. Der Menüpunkt „Zeitplan“ heisst jetzt „Modus“; intern ist es weiter der Schalter „Zeitplan“, gespeicherter Zustand und alte Sicherungen passen.
 - **Auf 1.9.0:** nichts zu tun, solange kein Funk-Thermometer da ist (die Firmware sucht dann nur im Hintergrund; wer das nicht will, schaltet „Funk-Thermometer“ in den Einstellungen aus). Bluetooth macht die Firmware grösser: beim Kompilieren in der Zeile „Flash: …%“ nachsehen, ob sie noch passt.
+- **Auf 1.10.0:** nichts zu tun, bestehende Wochenpläne bleiben gleich. Eine Sicherung mit „M“ im Plan lässt sich in älteren Firmware-Versionen nicht sinnvoll laden.
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
 
@@ -655,7 +658,7 @@ Noch offen:
 - **Kappe v0.4 drucken** und aufsetzen.
 - **Display-Verhalten von 1.5.0 im Alltag prüfen:** Ist das Display im Urlaub aus und um die Planwechsel gedimmt an? Ist gedimmt um die Wechsel hell genug, oder soll es dort hell sein?
 - **Funk-Thermometer testen (Firmware 1.9.0):** Passt die Firmware mit Bluetooth noch in den Speicher („Flash: …%“ beim Kompilieren)? Wird das TP357S gefunden, und bleibt das WLAN stabil? Am PC getestet ist nur die Logik ([`firmware/test/funk_test.cpp`](firmware/test/funk_test.cpp)).
-- **Firmware 1.7.0 bis 1.9.0 am Gerät prüfen:** Füllt sich der Verlauf stündlich? Funktioniert das Umschalten Wochenplan / Manuell am Display?
+- **Firmware 1.7.0 bis 1.10.0 am Gerät prüfen:** Füllt sich der Verlauf stündlich? Funktioniert das Umschalten Wochenplan / Manuell am Display? Bleibt im Abschnitt „Manuell“ des Plans die Stufe stehen?
 - **Winkelsensor einbauen und testen:** Firmware 1.3.0 ist fertig, aber noch nicht mit Sensor am Ofen getestet (der Sensor ist bestellt). Die Logik ist am PC simuliert ([`firmware/test/`](firmware/test)). Kompiliert und am Ofen erprobt ist 1.3.0 noch nicht.
 
 ---

@@ -1,6 +1,7 @@
 """Simuliertes Heizungs-Ger채t: ESPHome-REST + /events, f체r Tests der Weboberfl채che.
 Aufruf: python3 mock_geraet.py <pfad/heizung_ui.js> <port>
-Test-Endpunkte: POST /_reset (Werkseinstellungen wie nach Datenverlust), GET /_log, GET /_state
+Test-Endpunkte: POST /_reset (Werkseinstellungen wie nach Datenverlust), GET /_log, GET /_state,
+POST /_status (ab 1.10.0: JSON-Felder, die den Status 체berschreiben, z. B. {"pm": 1, "ns": 0})
 """
 import json, sys, threading, time, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -78,12 +79,13 @@ def funk_zustand():          # ab 1.9.0: 0 aus, 1 sucht, 2 ok (3 = kein Signal �
 
 
 FUNK_WEG = [False]
+STATUS_EXTRA = {}            # ab 1.10.0: 체ber POST /_status gesetzte Felder
 
 
 def status_json():
     return json.dumps({"fk": funk_zustand(), "s": STATE["number/Stufe"], "b": STATE["number/Stufe"], "zp": 1 if STATE["switch/Zeitplan"] else 0,
                        "ov": 0, "be": 0, "ue": 0, "t": int(time.time()), "h": 1, "hl": 0, "hf": 0, "tu": 1, "tm": 0,
-                       "nd": "", "nt": "17:00" if STATE["switch/Zeitplan"] else "", "ns": 5 if STATE["switch/Zeitplan"] else -1, "as": 0, "ak": 0, "hd": 0, "bl": 0})
+                       "nd": "", "nt": "17:00" if STATE["switch/Zeitplan"] else "", "ns": 5 if STATE["switch/Zeitplan"] else -1, "as": 0, "ak": 0, "hd": 0, "bl": 0, "pm": 0, **STATUS_EXTRA})
 
 
 def push(d):
@@ -164,6 +166,11 @@ class H(BaseHTTPRequestHandler):
         body = self.rfile.read(n) if n else b""
         if p.path == "/_funk_weg":                # Test: Funk-Thermometer ohne Signal
             FUNK_WEG[0] = True
+            push({"id": "text_sensor/Status", "value": status_json(), "state": status_json()})
+            return self.send(200, "ok")
+        if p.path == "/_status":                  # Test (ab 1.10.0): Statusfelder 체berschreiben
+            STATUS_EXTRA.clear()
+            STATUS_EXTRA.update(json.loads(body or b"{}"))
             push({"id": "text_sensor/Status", "value": status_json(), "state": status_json()})
             return self.send(200, "ok")
         if p.path == "/_reset":

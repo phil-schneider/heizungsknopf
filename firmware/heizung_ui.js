@@ -1,5 +1,5 @@
 // Heizungs-Knopf – eigene Weboberfläche (wird von ESPHome als /0.js ausgeliefert), ab 1.7.0 mit Verlauf, ab 1.8.0 Modus Wochenplan / Manuell,
-// ab 1.9.0 Funk-Thermometer (ThermoPro TP357S)
+// ab 1.9.0 Funk-Thermometer (ThermoPro TP357S), ab 1.10.0 Wechsel „Manuell“ im Wochenplan (Text „17:00=M“)
 // Nutzt die ESPHome-REST-Schnittstelle und den Ereignisstrom /events.
 (() => {
   const WT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -170,11 +170,15 @@
   }
 
   // ---------- Wochenplan ----------
+  // Ein Eintrag hat l = Stufe (1 … 7 in halben Schritten) oder l = 'M' (ab 1.10.0: Manuell, der Plan verstellt nichts)
+  const istM = (l) => l === 'M';
   function parsePlan(txt) {
     const out = [];
     (txt || '').split(/[\s,;]+/).forEach((e) => {
-      const m = /^(\d{1,2}):(\d{2})=(\d)(\.5)?$/.exec(e);       // ab 1.4.0 auch halbe Stufen: "17:00=3.5"
-      if (m && +m[1] < 24 && +m[2] < 60 && +m[3] <= 7) out.push({ min: +m[1] * 60 + +m[2], l: stufeGrenze(+m[3] + (m[4] ? 0.5 : 0)) });   // ab 1.1.1 kein ✱ mehr
+      const m = /^(\d{1,2}):(\d{2})=(?:(\d)(\.5)?|([Mm]))$/.exec(e);       // ab 1.4.0 auch halbe Stufen: "17:00=3.5", ab 1.10.0 "17:00=M"
+      if (!m || +m[1] >= 24 || +m[2] >= 60) return;
+      if (m[5]) out.push({ min: +m[1] * 60 + +m[2], l: 'M' });
+      else if (+m[3] <= 7) out.push({ min: +m[1] * 60 + +m[2], l: stufeGrenze(+m[3] + (m[4] ? 0.5 : 0)) });   // ab 1.1.1 kein ✱ mehr
     });
     return out.sort((a, b) => a.min - b.min).slice(0, 6);
   }
@@ -192,6 +196,7 @@
       const b = ((ende - w.min) / 1440) * 100;
       if (b <= 0) return;
       const leer = w.l === null || w.l === undefined;
+      if (istM(w.l)) { h += '<div class="lm" style="width:' + b + '%">' + (b > 6 ? 'M' : '') + '</div>'; return; }   // ab 1.10.0
       h += '<div style="width:' + b + '%;background:' + (leer ? 'var(--feld)' : farbe(w.l)) + ';color:' + (w.l >= 4 ? '#111' : '#ddd') + '">' + (b > 6 && !leer ? stufeTxt(w.l) : '') + '</div>';
     });
     return h + '</div>';
@@ -368,7 +373,9 @@
     else if (st.be) fuss = '🔥 Boost bis ' + hhmm(st.be) + '<small>→ ' + stufeKomma(st.b) + '</small>';
     else if (st.ue) fuss = '🧳 Urlaub bis ' + datum(st.ue).slice(3);
     else if (!st.zp) fuss = '<s>◷</s> Manueller Modus';
-    else if (st.nt) fuss = '◷ ' + (st.nd ? st.nd + ' ' : '') + st.nt + ' → Stufe ' + stufeKomma(st.ns) + (st.ov ? '<small>' + (st.hd ? 'von Hand' : 'geändert') + '</small>' : '');
+    else if (st.nt && (st.ov || st.pm)) fuss = '◷ ' + (st.nd ? st.nd + ' ' : '') + st.nt + ' → ' + (st.ns === 0 ? 'M' : stufeKomma(st.ns)) +
+      '<small>' + (st.ov ? (st.hd ? 'von Hand' : 'geändert') : 'manuell') + '</small>';     // wie am Display (ab 1.10.0)
+    else if (st.nt) fuss = '◷ ' + (st.nd ? st.nd + ' ' : '') + st.nt + ' → ' + (st.ns === 0 ? 'Manuell' : 'Stufe ' + stufeKomma(st.ns));
     else fuss = '◷ kein Wechsel';
     const uhr = st.t ? hhmm(st.t) : '--:--';
     return '<div class="oled"><div class="ok"><span>' + (verbunden ? '▂▄▆' : '✕') + '</span>' + (st.fk === 3 ? '<span class="om2">Thermometer?</span>' : '') + '<span>' + uhr + '</span></div>' +
@@ -419,6 +426,7 @@
     let hinweis = 'bleibt bis zur Änderung';
     if (st.be) hinweis = 'antippen beendet den Boost';
     else if (st.ue) hinweis = 'Urlaubsstufe';
+    else if (st.zp && st.pm) hinweis = 'Plan: Manuell' + (st.nt && st.ns !== 0 ? ' bis ' + (st.nd ? st.nd + ' ' : '') + st.nt : '');   // ab 1.10.0
     else if (st.zp && st.nt) hinweis = 'gilt bis ' + (st.nd ? st.nd + ' ' : '') + st.nt;
     // ab 1.4.0: Regler in halben Stufen, dazu − / + (je ½)
     h += '<div class="k"><div class="kt">Stufe<span>' + hinweis + '</span></div><div class="regler">' +
@@ -464,6 +472,7 @@
     if (st.be) return 'Boost aktiv bis ' + hhmm(st.be);
     if (st.ue) return 'Urlaub bis ' + datum(st.ue);
     if (!st.zp) return 'Manueller Modus · Wochenplan ruht' + temp;
+    if (st.pm) return 'Wochenplan · Manuell' + (st.nt && st.ns !== 0 ? ' bis ' + (st.nd ? st.nd + ' ' : '') + st.nt : '') + temp;   // ab 1.10.0: Plan verstellt nichts
     return 'Wochenplan aktiv' + (st.ov ? (st.hd ? ' · von Hand gedreht' : ' · manuell geändert') : '') + temp;
   }
 
@@ -575,10 +584,15 @@
     const d = dlg;
     let h = '<div class="blatt"><h2>' + WT_LANG[d.tag] + '<a data-a="zu">✕</a></h2><div class="kt">Wechsel</div>';
     d.arr.forEach((w, i) => {
+      const m = istM(w.l);
       h += '<div class="wz"><input type="time" data-w="' + i + '" value="' + p2(Math.floor(w.min / 60)) + ':' + p2(w.min % 60) + '">' +
-        '<button class="rd" data-a="wl" data-v="' + i + ',-0.5">−</button><b>Stufe ' + stufeTxt(w.l) + '</b><button class="rd" data-a="wl" data-v="' + i + ',0.5">+</button>' +
-        '<i style="width:' + (w.l * 9 + 4) + 'px;background:' + farbe(w.l) + '"></i><button class="rd weg" data-a="wd" data-v="' + i + '">🗑</button></div>';
+        '<button class="rd" data-a="wl" data-v="' + i + ',-0.5">−</button><b>' + (m ? 'Manuell' : 'Stufe ' + stufeTxt(w.l)) + '</b><button class="rd" data-a="wl" data-v="' + i + ',0.5">+</button>' +
+        (m ? '' : '<i style="width:' + (w.l * 5 + 4) + 'px;background:' + farbe(w.l) + '"></i>') +
+        '<button class="rd mt' + (m ? ' an' : '') + '" data-a="wm" data-v="' + i + '" title="Manuell: ab hier verstellt der Plan nichts">M</button>' +
+        '<button class="rd weg" data-a="wd" data-v="' + i + '">🗑</button></div>';
     });
+    if (d.arr.some((w) => istM(w.l))) h += '<p class="kl">M = Manuell: Ab dieser Zeit verstellt der Plan nichts. Die Stufe bleibt, wie sie ist, und eine Stufe von Hand gilt bis zum nächsten Wechsel.</p>';
+    else h += '<p class="kl">Taste M macht aus einem Wechsel „Manuell“: ab da verstellt der Plan nichts.</p>';
     if (d.arr.length < 6) h += '<button class="voll bl" data-a="wn">+ Wechsel hinzufügen (max. 6)</button>';
     h += '<p class="kl">Vorschau</p>' + leiste(d.arr.slice().sort((a, b) => a.min - b.min), letzteStufeVor(d.tag), 24);
     h += '<div class="kt" style="margin-top:16px">Übernehmen für</div><div class="chips">';
@@ -682,7 +696,16 @@
       case 'vt': vTage = +v; vZeiger = null; try { localStorage.setItem('hz-verlauf-tage', String(vTage)); } catch (e) { /* egal */ } verlaufZeichnen(); break;
       case 'zu': dlg = null; zeichneDlg(); break;
       // Tag bearbeiten
-      case 'wl': { dlgLesen(); const [i, r] = v.split(',').map(Number); dlg.arr[i].l = stufeGrenze(dlg.arr[i].l + r); zeichneDlg(); break; }
+      case 'wl': {
+        dlgLesen(); const [i, r] = v.split(',').map(Number), w = dlg.arr[i];
+        w.l = istM(w.l) ? stufeGrenze(w.alt || 3) : stufeGrenze(w.l + r);       // aus „Manuell“: zurück zur Stufe davor
+        zeichneDlg(); break;
+      }
+      case 'wm': {                       // ab 1.10.0: Wechsel „Manuell“ ein/aus
+        dlgLesen(); const w = dlg.arr[+v];
+        if (istM(w.l)) w.l = stufeGrenze(w.alt || 3); else { w.alt = w.l; w.l = 'M'; }
+        zeichneDlg(); break;
+      }
       case 'wd': dlgLesen(); dlg.arr.splice(+v, 1); zeichneDlg(); break;
       case 'wn': { dlgLesen(); const l = dlg.arr.length ? dlg.arr[dlg.arr.length - 1] : { min: 5 * 60, l: 3 }; dlg.arr.push({ min: Math.min(1439, l.min + 60), l: l.l }); zeichneDlg(); break; }
       case 'wk': dlgLesen(); dlg.kopie.has(+v) ? dlg.kopie.delete(+v) : dlg.kopie.add(+v); zeichneDlg(); break;
@@ -786,6 +809,10 @@
   .blatt h2{margin:0 0 10px;font-size:20px;display:flex;justify-content:space-between}.blatt h2 a{color:var(--grau);cursor:pointer}
   .wz{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--rand)}.wz b{min-width:76px;text-align:center;white-space:nowrap}.wz i{height:14px;border-radius:3px}
   .rd{width:34px;height:34px;border-radius:50%;padding:0}.weg{margin-left:auto;border:none;background:none}
+  .wz .rd,.wz input,.wz i{flex:none}
+  @media(max-width:400px){.wz{gap:6px}.wz i{display:none}.wz b{min-width:64px}.wz .weg{width:28px}}
+  .mt{margin-left:auto;flex:none;font-weight:700;font-size:13px}.mt.an{background:#173246;border-color:var(--akz);color:var(--akz)}.mt+.weg{margin-left:0}
+  .leiste .lm{background:repeating-linear-gradient(135deg,var(--feld) 0 5px,var(--rand) 5px 7px);color:var(--txt)}
   .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.chips button{border-radius:18px;padding:7px 15px}.chips .an{background:#173246;border-color:var(--akz);color:var(--akz);font-weight:600}
   .km{display:flex;justify-content:space-between;align-items:center}.kal{display:grid;grid-template-columns:repeat(7,1fr);row-gap:4px;margin:8px 0 12px;text-align:center}
   .kal small{color:var(--grau);padding-bottom:4px}.kal button{border:none;background:none;border-radius:0;padding:8px 0}.kal .alt{color:var(--grau);opacity:.5}
@@ -803,7 +830,7 @@
   .vtip small{color:var(--grau);font-size:11px}.vtip div{display:flex;align-items:center;gap:7px;font-size:14px}.vtip i{width:12px;height:3px;border-radius:2px}.vtip .kt1{background:var(--akz)}.vtip span{margin-left:auto;color:var(--grau);font-size:12px}
   .vleg{display:flex;align-items:center;gap:3px;color:var(--grau);font-size:11px;margin:6px 0 0 30px}.vleg i{width:12px;height:8px;border-radius:2px}.vleg .vtr{margin:0 3px}
   #hz-verlauf>.kl{margin:8px 0 0 30px}
-  @media(prefers-color-scheme:light){.seg .an,.chips .an,.kal .zw{background:#d6ebfa}.sw.an{background:#bfe0f5}.vtip{box-shadow:0 4px 14px rgba(0,0,0,.12)}}
+  @media(prefers-color-scheme:light){.seg .an,.chips .an,.kal .zw,.mt.an{background:#d6ebfa}.sw.an{background:#bfe0f5}.vtip{box-shadow:0 4px 14px rgba(0,0,0,.12)}}
   esp-app{display:block;margin-top:20px}`;
 
   function init() {

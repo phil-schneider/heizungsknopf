@@ -1,5 +1,6 @@
 """Test der Weboberfläche (ab 1.4.1, angepasst an 1.9.0): Einstellungen sichern/laden, Sicherung vor dem
-Firmware-Update, (ab 1.7.0) Karte Verlauf, (ab 1.8.0) Karte Modus und (ab 1.9.0) Funk-Thermometer.
+Firmware-Update, (ab 1.7.0) Karte Verlauf, (ab 1.8.0) Karte Modus, (ab 1.9.0) Funk-Thermometer und
+(ab 1.10.0) Wechsel „Manuell“ im Wochenplan.
 
 Braucht Python mit Playwright und Chromium (pip install playwright; playwright install chromium).
   1. Simuliertes Gerät starten:  python3 mock_geraet.py ../heizung_ui.js 8765
@@ -247,6 +248,53 @@ with sync_playwright() as p:
     pg.locator("text=Funk-Thermometer (ThermoPro TP357S)").scroll_into_view_if_needed()
     pg.wait_for_timeout(200)
     pg.screenshot(path=OUT + "/einst_funk.png")
+    pg.click("a[data-a=zurueck]")
+    pg.wait_for_timeout(300)
+
+    # ab 1.10.0: Wechsel „Manuell“ im Wochenplan
+    req("/text/Plan%20Di/set?value=" + urllib.parse.quote("06:00=5 17:00=M 22:30=1"), "POST")
+    pg.wait_for_timeout(400)
+    di = pg.locator(".tag[data-v='1']")
+    pruefe(di.locator(".leiste .lm").count() == 1 and di.locator(".leiste .lm").inner_text() == "M", "Manuell: Tagesleiste Di zeigt den Abschnitt „M“")
+    di.click()
+    pg.wait_for_timeout(300)
+    zeilen = pg.locator("#hz-dlg .wz")
+    pruefe(zeilen.count() == 3 and "Manuell" in zeilen.nth(1).inner_text() and "an" in (zeilen.nth(1).locator(".mt").get_attribute("class") or ""),
+           "Manuell: Tagesplan zeigt 17:00 als „Manuell“ mit aktiver Taste M")
+    pruefe("verstellt der Plan nichts" in pg.inner_text("#hz-dlg"), "Manuell: Erklärung im Tagesplan")
+    zeilen.nth(0).locator(".mt").click()                                  # 06:00 auf Manuell …
+    pg.wait_for_timeout(150)
+    pruefe("Manuell" in pg.locator("#hz-dlg .wz").nth(0).inner_text(), "Manuell: Taste M schaltet 06:00 auf Manuell")
+    pg.locator("#hz-dlg .wz").nth(0).locator("[data-a=wl]").first.click()  # … und mit − zurück auf die Stufe davor (5)
+    pg.wait_for_timeout(150)
+    pruefe("Stufe 5" in pg.locator("#hz-dlg .wz").nth(0).inner_text(), "Manuell: − holt die Stufe davor zurück (5)")
+    pg.screenshot(path=OUT + "/tagesplan_manuell.png")
+    n_log = len(log())
+    pg.click("#hz-dlg [data-a=ws]")
+    pg.wait_for_timeout(400)
+    neu = log()[n_log:]
+    pruefe([(x["id"], x["v"]) for x in neu] == [("text/Plan Di", "06:00=5 17:00=M 22:30=1")], "Manuell: Speichern sendet „17:00=M“ " + str(neu))
+    # Status vom Gerät: Abschnitt Manuell läuft (pm), nächster Wechsel 22:30 auf 1
+    req("/_status", "POST", json.dumps({"pm": 1, "nt": "22:30", "ns": 1}).encode())
+    pg.wait_for_timeout(500)
+    pruefe(pg.inner_text(".sub").startswith("Wochenplan · Manuell bis 22:30"), "Manuell: Untertitel " + pg.inner_text(".sub"))
+    fuss = pg.inner_text(".oled .of")
+    pruefe("22:30 → 1" in fuss and "manuell" in fuss, "Manuell: Display-Nachbildung „22:30 → 1 … manuell“: " + fuss.replace("\n", " "))
+    pruefe("Plan: Manuell bis 22:30" in pg.inner_text("#hz .k:has(.regler) .kt"), "Manuell: Hinweis an der Stufe")
+    pg.screenshot(path=OUT + "/start_abschnitt_manuell.png")
+    # nächster Wechsel ist „Manuell“
+    req("/_status", "POST", json.dumps({"pm": 0, "nt": "17:00", "ns": 0}).encode())
+    pg.wait_for_timeout(500)
+    pruefe("17:00 → Manuell" in pg.inner_text(".oled .of"), "Manuell: nächster Wechsel „17:00 → Manuell“")
+    pruefe("gilt bis 17:00" in pg.inner_text("#hz .k:has(.regler) .kt"), "Manuell: vor dem Abschnitt gilt die Stufe bis 17:00")
+    req("/_status", "POST", b"{}")
+    # Sicherung: der Plan mit „M“ wird gesichert und wieder geladen
+    b = None
+    with pg.expect_download() as dl:
+        pg.click("text=Einstellungen"); pg.wait_for_timeout(200)
+        pg.click("button[data-a=sich_export]")
+    b = json.load(open(dl.value.path()))
+    pruefe(b["werte"].get("text/Plan Di") == "06:00=5 17:00=M 22:30=1", "Manuell: Plan mit „M“ in der Sicherung")
     pg.click("a[data-a=zurueck]")
     pruefe(not js_fehler, "keine JS-Fehler " + str(js_fehler))
     br.close()

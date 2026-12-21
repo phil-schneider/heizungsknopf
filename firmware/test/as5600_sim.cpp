@@ -29,6 +29,9 @@ struct Welt {
 struct Sw { bool state; };
 struct Num { float state; };
 Sw as_sw{true}, testmodus{false}, richtung_inv{false}, cfg_as_hand{true}, cfg_as_korr{true}, zeitplan{true};
+// Uhr (ab 1.10.0 fragt die Handerkennung, ob der Plan gerade auf „Manuell“ steht): hier ohne Uhrzeit
+struct SimZeit { int day_of_week = 1, hour = 0, minute = 0; bool is_valid() const { return false; } };
+struct SimUhr { SimZeit now() const { return {}; } } uhr;
 Num cfg_as_schwelle{4}, cfg_p7{30}, cfg_schritte{211}, cfg_max{1500}, cfg_tempo_runter{150}, cfg_tempo_hoch{300};
 struct Bus { int write_readv(uint8_t adr, const uint8_t *w, size_t wn, uint8_t *r, size_t rn) {
   if (!W.sensor_da || adr != 0x36) return i2c::ERROR_NAK;
