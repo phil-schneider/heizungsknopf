@@ -1,0 +1,135 @@
+// Test Modus Wochenplan / Manuell (ab 1.8.0): bindet die Lambda-Texte aus heizung.yaml unverändert ein
+// (neu_berechnen, manuell_setzen, urlaub_setzen, Minutentakt on_time) und lässt die Uhr minutenweise laufen.
+// Aufruf im Ordner firmware/test:
+//   python3 modus_extract.py && g++ -std=c++17 -o modus_test modus_test.cpp && ./modus_test
+// Rückgabewert 0 = alle Prüfungen ok.
+#include "../heizung_logik.h"
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <functional>
+#include <string>
+using namespace std;
+#define id(x) x
+
+// ---------- Nachbildung der ESPHome-Teile ----------
+static time_t JETZT = 0;
+struct Zeit {
+  bool ok; int day_of_week, hour, minute; time_t timestamp;
+  bool is_valid() const { return ok; }
+};
+struct Uhr {
+  bool gueltig = true;
+  Zeit now() const {
+    struct tm v; localtime_r(&JETZT, &v);
+    return Zeit{gueltig, v.tm_wday + 1, v.tm_hour, v.tm_min, JETZT};   // ESPHome: 1 = Sonntag
+  }
+} uhr;
+struct Sw { bool state; };
+struct Num { float state; };
+struct NumPub { float state = 0; bool hs = false; bool has_state() const { return hs; } void publish_state(float v) { state = v; hs = true; } };
+struct Script { function<void()> f; void execute() { f(); } bool is_running() const { return false; } };
+struct Zeitw { int hour, minute; };
+struct Sensor { float state = 20.5f; bool has_state() const { return true; } } raumtemp;
+struct BSensor { bool state = false; } brenner;
+struct TSensor { string state; bool hs = false; bool has_state() const { return hs; } void publish_state(const string &s) { state = s; hs = true; } } verlauf_ts;
+struct Hinweis { string a, b; void execute(const string &x, const string &y) { a = x; b = y; } } zeige_hinweis;
+
+Sw zeitplan{true}, testmodus{false}, ref_taeglich{false};
+Num cfg_urlaub_stufe{1}, cfg_boost_stufe{7};
+NumPub stufe_num;
+Zeitw urlaub_zeit{12, 0}, ref_zeit{3, 30};
+int basis_hs = 2, stufe_hs = 2, ziel_hs = 2, as_versuche = 0, ui_mode = 0;
+bool manuell = false, hand_aktiv = false, as_blockiert = false, homing_laeuft = false, as_aktiv = false;
+uint32_t boost_ende = 0, urlaub_ende = 0;
+// Speicher im Flash (ab 1.8.0 direkt im Minutentakt statt globals): hier ohne Wirkung
+struct ESPPreferenceObject { template<class T> bool load(T *) { return false; } template<class T> bool save(const T *) { return true; } };
+struct Prefs { template<class T> ESPPreferenceObject make_preference(uint32_t) { return {}; } } prefs_obj;
+Prefs *global_preferences = &prefs_obj;
+uint32_t fnv1_hash(const char *) { return 1; }
+int fahrten = 0;
+
+void neu_berechnen_f();
+void manuell_setzen_f(int neue_hs);
+void urlaub_setzen_f(int tage);
+Script neu_berechnen{neu_berechnen_f}, motor_fahren{[] { fahrten++; }}, status_senden{[] {}},
+    display_ruhe{[] {}}, wake_display{[] {}}, homing{[] {}};
+
+void neu_berechnen_f() {
+#include "neu_berechnen.inc"
+}
+void manuell_setzen_f(int neue_hs) {
+#include "manuell_setzen.inc"
+}
+void urlaub_setzen_f(int tage) {
+#include "urlaub_setzen.inc"
+}
+void minute_f() {
+#include "on_time.inc"
+}
+// Schalter „Zeitplan“ wie in der YAML: on_turn_on / on_turn_off
+void modus(bool wochenplan) { zeitplan.state = wochenplan; manuell = false; neu_berechnen.execute(); }
+
+// ---------- Ablauf ----------
+static int fehler = 0, pruef = 0;
+static string zeit_txt() { char b[32]; struct tm v; localtime_r(&JETZT, &v); strftime(b, sizeof b, "%a %H:%M", &v); return b; }
+static void erwarte(const char *was, int hs_ist, int hs_soll) {
+  pruef++;
+  const bool ok = hs_ist == hs_soll;
+  if (!ok) fehler++;
+  printf("  %s %-58s %s: %s (soll %s)\n", ok ? "ok " : "FEHLER", was, zeit_txt().c_str(), hz::hs_text(hs_ist).c_str(),
+         hz::hs_text(hs_soll).c_str());
+}
+static void bis(int tag_ab_start, int hh, int mm) {     // Uhr minutenweise bis zu diesem Zeitpunkt laufen lassen
+  extern time_t START;
+  const time_t ziel = START + tag_ab_start * 86400 + hh * 3600 + mm * 60;
+  while (JETZT < ziel) { JETZT += 60; minute_f(); }
+}
+time_t START;
+
+int main() {
+  setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1); tzset();
+  struct tm m = {}; m.tm_year = 2027 - 1900; m.tm_mon = 0; m.tm_mday = 4; m.tm_isdst = -1;   // Mo 04.01.2027 00:00
+  START = mktime(&m);
+  JETZT = START;
+  const char *PLAN = "06:00=5 08:30=2 17:00=5 22:30=1";
+  for (int d = 0; d < 7; d++) hz::parse_tag(d, PLAN);
+  neu_berechnen.execute();
+
+  puts("Modus Wochenplan:");
+  bis(0, 7, 0);   erwarte("Plan 06:00 = 5", stufe_hs, 10);
+  bis(0, 7, 10);  manuell_setzen_f(6); erwarte("Taste auf 3", stufe_hs, 6);
+  bis(0, 8, 29);  erwarte("bis zum Wechsel bleibt 3", stufe_hs, 6);
+  bis(0, 8, 30);  erwarte("Wechsel 08:30 übersteuert: 2", stufe_hs, 4);
+
+  puts("Modus Manuell:");
+  bis(0, 9, 0);   modus(false); erwarte("umschalten: Stufe bleibt", stufe_hs, 4);
+  bis(0, 9, 5);   manuell_setzen_f(8); erwarte("Taste auf 4", stufe_hs, 8);
+  bis(0, 17, 0);  erwarte("Wechsel 17:00 verstellt nichts", stufe_hs, 8);
+  bis(1, 8, 30);  erwarte("auch nicht über Nacht und am nächsten Tag", stufe_hs, 8);
+  boost_ende = (uint32_t) JETZT + 3600; neu_berechnen.execute();
+  erwarte("Boost: Stufe 7", stufe_hs, 14);
+  erwarte("Boost: Stufe danach (Status „b“) = 4", ziel_hs, 8);
+  bis(1, 9, 31);  erwarte("nach dem Boost wieder 4", stufe_hs, 8);
+
+  puts("Modus Manuell mit Urlaub:");
+  bis(1, 10, 0);  urlaub_setzen_f(2); erwarte("Urlaub: Urlaubsstufe 1", stufe_hs, 2);
+  bis(2, 17, 0);  erwarte("Planwechsel im Urlaub verstellt nichts", stufe_hs, 2);
+  bis(3, 12, 0);  erwarte("Urlaub zu Ende: zuletzt gewählte Stufe 4", stufe_hs, 8);
+  urlaub_setzen_f(1); bis(3, 16, 0); manuell_setzen_f(7); erwarte("im Urlaub von Hand auf 3,5", stufe_hs, 7);
+  bis(3, 22, 30); erwarte("Planwechsel 17:00/22:30 setzt nicht zurück", stufe_hs, 7);
+  bis(4, 12, 0);  erwarte("Urlaub zu Ende: bleibt 3,5", stufe_hs, 7);
+  urlaub_setzen_f(1); bis(4, 13, 0); urlaub_setzen_f(0); erwarte("Urlaub von Hand beendet: wieder 3,5", stufe_hs, 7);
+
+  puts("Zurück auf Wochenplan:");
+  bis(4, 14, 0);  modus(true); erwarte("umschalten: sofort Planstufe 2", stufe_hs, 4);
+  bis(4, 17, 0);  erwarte("Wechsel 17:00 = 5", stufe_hs, 10);
+  bis(4, 18, 0);  urlaub_setzen_f(1); erwarte("Urlaub im Wochenplan: 1", stufe_hs, 2);
+  bis(5, 12, 0);  erwarte("Urlaub zu Ende: Planstufe 2", stufe_hs, 4);
+  bis(5, 13, 0);  manuell_setzen_f(12); bis(5, 16, 59); erwarte("von Hand 6 bis zum Wechsel", stufe_hs, 12);
+  bis(5, 17, 0);  erwarte("Wechsel 17:00 übersteuert: 5", stufe_hs, 10);
+
+  printf("\n%d Prüfungen, %d Fehler\n", pruef, fehler);
+  return fehler ? 1 : 0;
+}

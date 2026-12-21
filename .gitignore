@@ -15,3 +15,7 @@ fp-info-cache
 firmware/test/*.inc
 firmware/test/as5600_sim
 firmware/test/flash.txt
+firmware/test/modus_test
+firmware/test/funk_test
+firmware/test/verlauf_test
+firmware/test/__pycache__/

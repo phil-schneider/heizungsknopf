@@ -1,4 +1,5 @@
-// Heizungs-Knopf – eigene Weboberfläche (wird von ESPHome als /0.js ausgeliefert)
+// Heizungs-Knopf – eigene Weboberfläche (wird von ESPHome als /0.js ausgeliefert), ab 1.7.0 mit Verlauf, ab 1.8.0 Modus Wochenplan / Manuell,
+// ab 1.9.0 Funk-Thermometer (ThermoPro TP357S)
 // Nutzt die ESPHome-REST-Schnittstelle und den Ereignisstrom /events.
 (() => {
   const WT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -53,6 +54,7 @@
     'switch/Display gedimmt an', 'time/Display an von', 'time/Display an bis',
     'switch/Display aus im Urlaub', 'number/Display um Wechsel',          // ab 1.5.0
     'switch/Tasten tauschen',                                               // ab 1.6.0
+    'switch/Funk-Thermometer', 'text/Funk MAC',                             // ab 1.9.0
     'number/Temperatur Korrektur', 'number/Brenner Schwelle',
     'number/Position Stufe 7', 'number/Schritte je Stufe', 'number/Grenze Richtung 1',
     'number/Tempo hoch', 'number/Tempo runter', 'number/Strom Fahren', 'switch/SpreadCycle',
@@ -195,6 +197,166 @@
     return h + '</div>';
   }
 
+  // ---------- Verlauf (ab 1.7.0) ----------
+  // Text-Sensor „Verlauf“ (Format: hz::vl_text in heizung_logik.h):  V2;<erste Stunde>;<je Stunde 3 Zeichen>;<je Wechsel 4 Zeichen>
+  const VL_ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const VL_TAGE = [[1, '24 h'], [3, '3 Tage'], [7, '7 Tage'], [14, '14 Tage']];
+  let vTage = 1, vZeiger = null, vRoh = null, vDaten = null;     // vZeiger = Stundennummer unter dem Fadenkreuz
+  try { const t = +localStorage.getItem('hz-verlauf-tage'); if (VL_TAGE.some((x) => x[0] === t)) vTage = t; } catch (e) { /* egal */ }
+  const komma = (x, n) => x.toFixed(n).replace('.', ',');
+
+  function verlaufLesen() {
+    const d = S['text_sensor/Verlauf'];
+    const roh = d ? String(d.value !== undefined ? d.value : d.state || '') : null;
+    if (roh === vRoh) return vDaten;
+    vRoh = roh; vDaten = null;
+    const m = roh && /^V2;(\d+);([A-Za-z0-9_-]*);([A-Za-z0-9_-]*)$/.exec(roh);
+    if (!m) return null;
+    const c = (z) => VL_ABC.indexOf(z), h0 = +m[1], hs = m[2], es = m[3];
+    const temp = [], bren = [], ev = [];
+    for (let i = 0; i + 2 < hs.length; i += 3) {
+      const w = c(hs[i]) * 64 + c(hs[i + 1]), b = c(hs[i + 2]);
+      temp.push(w === 4095 ? null : (w - 200) / 10);
+      bren.push(b === 63 ? null : b);
+    }
+    for (let i = 0; i + 3 < es.length; i += 4)
+      ev.push({ t: (h0 * 60 + c(es[i]) * 4096 + c(es[i + 1]) * 64 + c(es[i + 2])) * 60, s: c(es[i + 3]) / 2 });
+    vDaten = { h0, temp, bren, ev };
+    return vDaten;
+  }
+  function stufeUm(D, t) {               // Stufe zur Unix-Zeit t, null = unbekannt
+    let s = null;
+    for (const e of D.ev) { if (e.t <= t) s = e.s; else break; }
+    return s;
+  }
+
+  function verlauf() {
+    let h = '<div class="k" id="hz-verlauf"><div class="kt">Verlauf<span>stündlich · 14 Tage im Gerät</span></div>' +
+      '<div class="seg vseg">' + VL_TAGE.map(([t, l]) =>
+        '<button data-a="vt" data-v="' + t + '"' + (vTage === t ? ' class="an"' : '') + '>' + l + '</button>').join('') + '</div>';
+    const D = verlaufLesen();
+    if (!D) {
+      const alt = verbunden && S['text_sensor/Status'] && !S['text_sensor/Verlauf'];
+      return h + '<p class="kl">' + (alt ? 'Der Verlauf braucht Firmware 1.7.0 oder neuer.' : 'Noch keine Daten – der Verlauf füllt sich stündlich.') + '</p></div>';
+    }
+    const jetzt = st.t || Math.floor(Date.now() / 1000), von = jetzt - vTage * 86400;
+    const W = Math.max(260, Math.min(460, wurzel.clientWidth || 390) - 52), L = 30, R = 4, PW = W - L - R;
+    const X = (t) => L + ((t - von) / (jetzt - von)) * PW;
+    // Stunden im Fenster
+    const std = [];
+    D.temp.forEach((t, i) => {
+      const a = (D.h0 + i) * 3600, b = Math.min(a + 3600, jetzt);
+      if (b > von && a < jetzt) std.push({ h: D.h0 + i, a, b, t, br: D.bren[i] });
+    });
+    const tw = std.filter((x) => x.t !== null).map((x) => x.t);
+    let h2 = '';
+    if (tw.length) {
+      const mi = Math.min(...tw), ma = Math.max(...tw), avg = tw.reduce((p, x) => p + x, 0) / tw.length;
+      const br = std.reduce((p, x) => p + (x.br || 0) * (x.b - x.a) / 3600, 0);
+      h2 = '<div class="vkz"><div><b>' + komma(avg, 1) + '°</b><small>Ø Raum</small></div>' +
+        '<div><b>' + komma(mi, 1) + ' – ' + komma(ma, 1) + '°</b><small>tiefste – höchste</small></div>' +
+        '<div><b>' + Math.floor(br / 60) + ' h ' + p2(Math.round(br % 60)) + '</b><small>Brenner an</small></div></div>';
+    }
+    // Felder: Temperatur, Stufe, Brenner, Achse
+    const TH = 132, SY = TH + 16, SH = 46, BY = SY + SH + 12, BH = 10, AY = BY + BH + 15, GH = AY + 2;
+    const lo = tw.length ? Math.floor(Math.min(...tw) - 0.3) : 15, hi = tw.length ? Math.ceil(Math.max(...tw) + 0.3) : 25;
+    const sch = hi - lo > 12 ? 4 : hi - lo > 6 ? 2 : 1;
+    const Y = (t) => 6 + (1 - (t - lo) / Math.max(1, hi - lo)) * (TH - 12);
+    let svg = '<svg class="vsvg" width="' + W + '" height="' + GH + '" viewBox="0 0 ' + W + ' ' + GH + '">';
+    for (let t = lo; t <= hi; t += sch)
+      svg += '<line class="vg" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t) + '" y2="' + Y(t) + '"/>' +
+        '<text class="vt" x="' + (L - 6) + '" y="' + (Y(t) + 3.5) + '" text-anchor="end">' + t + '°</text>';
+    // Mitternacht (Ortszeit)
+    const nacht = [];
+    const d0 = new Date(von * 1000); d0.setHours(24, 0, 0, 0);
+    for (const d = d0; d.getTime() / 1000 < jetzt; d.setDate(d.getDate() + 1)) nacht.push(d.getTime() / 1000);
+    nacht.forEach((t) => (svg += '<line class="vm" x1="' + X(t) + '" x2="' + X(t) + '" y1="2" y2="' + (BY + BH) + '"/>'));
+    if (vTage === 1) {
+      nacht.forEach((t) => { const d = new Date(t * 1000); svg += '<text class="vt" x="' + (X(t) + 4) + '" y="12">' + WT[(d.getDay() + 6) % 7] + ' ' + d.getDate() + '.</text>'; });
+      const d = new Date(von * 1000); d.setMinutes(0, 0, 0);
+      for (; d.getTime() / 1000 < jetzt; d.setHours(d.getHours() + 1)) {
+        const t = d.getTime() / 1000;
+        if (t > von && d.getHours() % 6 === 0 && X(t) > L + 14 && X(t) < W - R - 14)
+          svg += '<text class="vt" x="' + X(t) + '" y="' + AY + '" text-anchor="middle">' + p2(d.getHours()) + ':00</text>';
+      }
+    } else {
+      const g = [von].concat(nacht, [jetzt]);
+      for (let k = 0; k + 1 < g.length; k++) {
+        if (X(g[k + 1]) - X(g[k]) < (vTage === 3 ? 34 : 15)) continue;
+        const d = new Date((g[k] + 6 * 3600) * 1000);
+        svg += '<text class="vt" x="' + (X(g[k]) + X(g[k + 1])) / 2 + '" y="' + AY + '" text-anchor="middle">' +
+          (vTage === 14 ? WT[(d.getDay() + 6) % 7].slice(0, 1) : WT[(d.getDay() + 6) % 7] + (vTage === 3 ? ' ' + d.getDate() + '.' : '')) + '</text>';
+      }
+    }
+    // Temperatur: Stundenmittel in der Stundenmitte, dazu der aktuelle Wert; Lücke, wo das Gerät aus war
+    const pkt = std.map((x) => ({ t: Math.min(x.a + 1800, jetzt), v: x.t }));
+    const live = num('sensor/Raumtemperatur', NaN);
+    if (!isNaN(live) && pkt.length && pkt[pkt.length - 1].v !== null && pkt[pkt.length - 1].t < jetzt - 300) pkt.push({ t: jetzt, v: live });
+    let pfad = '', zug = false;
+    pkt.forEach((p) => {
+      if (p.v === null) { zug = false; return; }
+      pfad += (zug ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p.v).toFixed(1); zug = true;
+    });
+    svg += '<path class="vl" d="' + pfad + '"/>';
+    if (pkt.length === 1 && pkt[0].v !== null) svg += '<circle class="vp" cx="' + X(pkt[0].t) + '" cy="' + Y(pkt[0].v) + '" r="3"/>';
+    // Stufe als Treppe aus den Wechseln (minutengenau)
+    svg += '<text class="vt" x="' + (L - 6) + '" y="' + (SY + 4) + '" text-anchor="end">7</text>' +
+      '<text class="vt" x="' + (L - 6) + '" y="' + (SY + SH) + '" text-anchor="end">1</text>' +
+      '<line class="vg" x1="' + L + '" x2="' + (W - R) + '" y1="' + (SY + SH) + '" y2="' + (SY + SH) + '"/>';
+    const stufen = [];
+    const s0 = stufeUm(D, von);
+    if (s0 !== null) stufen.push({ t: von, s: s0 });
+    D.ev.forEach((e) => { if (e.t > von && e.t < jetzt) stufen.push(e); });
+    stufen.forEach((e, i) => {
+      const x1 = X(e.t), x2 = X(i + 1 < stufen.length ? stufen[i + 1].t : jetzt), hh = Math.max(3, (e.s / 7) * SH);
+      svg += '<rect x="' + x1.toFixed(1) + '" y="' + (SY + SH - hh).toFixed(1) + '" width="' + Math.max(0.8, x2 - x1).toFixed(1) +
+        '" height="' + hh.toFixed(1) + '" fill="' + farbe(e.s) + '"/>';
+    });
+    // Brenner: je Stunde ein Balken, Höhe = Anteil der Stunde
+    svg += '<rect class="vbg" x="' + L + '" y="' + BY + '" width="' + PW + '" height="' + BH + '" rx="2"/>';
+    std.forEach((x) => {
+      if (!x.br) return;
+      const hh = Math.max(1.5, (x.br / 60) * BH), x1 = X(Math.max(x.a, von)), x2 = X(x.b);
+      svg += '<rect class="vb" x="' + x1.toFixed(1) + '" y="' + (BY + BH - hh).toFixed(1) + '" width="' + Math.max(0.8, x2 - x1 - (vTage <= 3 ? 1 : 0)).toFixed(1) + '" height="' + hh.toFixed(1) + '"/>';
+    });
+    svg += '<text class="vt" x="' + (L - 6) + '" y="' + (BY + 8.5) + '" text-anchor="end">🔥</text>';
+    // Fadenkreuz und Werte zur angetippten Stunde
+    let tip = '';
+    let z = null;                          // angetippte Stunde, sonst die nächste mit Daten (höchstens 3 h daneben)
+    if (vZeiger !== null) std.forEach((x) => { if (Math.abs(x.h - vZeiger) <= 3 && (!z || Math.abs(x.h - vZeiger) < Math.abs(z.h - vZeiger))) z = x; });
+    if (z) {
+      const tm = Math.min(z.a + 1800, jetzt), x = X(tm);
+      svg += '<line class="vz" x1="' + x + '" x2="' + x + '" y1="2" y2="' + (BY + BH) + '"/>';
+      if (z.t !== null) svg += '<circle class="vp" cx="' + x + '" cy="' + Y(z.t) + '" r="4.5"/>';
+      const da = new Date(z.a * 1000), sa = stufeUm(D, z.a), sb = stufeUm(D, Math.min(z.a + 3599, jetzt));
+      const sTxt = sa === null && sb === null ? '–' : sa === sb || sa === null ? stufeTxt(sb) : stufeTxt(sa) + ' → ' + stufeTxt(sb);
+      const links = Math.min(Math.max(x - 92, 0), W - 184);
+      tip = '<div class="vtip" style="left:' + links + 'px">' +
+        '<small>' + WT[(da.getDay() + 6) % 7] + ' ' + p2(da.getDate()) + '.' + p2(da.getMonth() + 1) + '. · ' + p2(da.getHours()) + '–' + p2((da.getHours() + 1) % 24) + ' Uhr' + (z.b < z.a + 3600 ? ' (bis jetzt)' : '') + '</small>' +
+        '<div><i class="kt1"></i><b>' + (z.t === null ? '–' : 'Ø ' + komma(z.t, 1) + ' °C') + '</b></div>' +
+        '<div><i style="background:' + farbe(sb || sa || 1) + '"></i><b>Stufe ' + sTxt + '</b><span>' + (z.br === null ? '' : '🔥 ' + Math.round(z.br) + ' min') + '</span></div></div>';
+    }
+    svg += '</svg>';
+    return h + h2 + '<div class="vbox">' + tip + '<div class="vlab">Raumtemperatur</div>' + svg + '</div>' +
+      '<div class="vleg"><span>Stufe</span><span class="vtr">1</span>' + [1, 2, 3, 4, 5, 6, 7].map((s) => '<i style="background:' + farbe(s) + '"></i>').join('') +
+      '<span class="vtr">7</span><span style="margin-left:auto">🔥 Brenner</span></div>' +
+      '<p class="kl">Antippen zeigt die Werte dieser Stunde.</p></div>';
+  }
+  function verlaufZeichnen() {             // nur die Karte neu (beim Antippen und Ziehen)
+    const el = document.getElementById('hz-verlauf');
+    if (el) el.outerHTML = verlauf();
+  }
+  function verlaufZeiger(e) {
+    const svg = document.querySelector('#hz-verlauf .vsvg');
+    if (!svg) return false;
+    const r = svg.getBoundingClientRect(), W = r.width, L = 30, R = 4;
+    const jetzt = st.t || Math.floor(Date.now() / 1000), von = jetzt - vTage * 86400;
+    const t = von + ((e.clientX - r.left - L) / (W - L - R)) * (jetzt - von);
+    const neu = Math.floor(Math.min(Math.max(t, von), jetzt - 1) / 3600);
+    if (neu !== vZeiger) { vZeiger = neu; verlaufZeichnen(); }
+    return true;
+  }
+
   // ---------- Darstellung ----------
   function oled() {
     const s = st.s || 0, t = num('sensor/Raumtemperatur', NaN);
@@ -205,11 +367,11 @@
     else if (st.bl) fuss = '⚠ Motor blockiert?';
     else if (st.be) fuss = '🔥 Boost bis ' + hhmm(st.be) + '<small>→ ' + stufeKomma(st.b) + '</small>';
     else if (st.ue) fuss = '🧳 Urlaub bis ' + datum(st.ue).slice(3);
-    else if (!st.zp) fuss = '<s>◷</s> Zeitplan aus';
-    else if (st.nt) fuss = '◷ ' + (st.nd ? st.nd + ' ' : '') + st.nt + ' → Stufe ' + stufeKomma(st.ns) + (st.ov ? '<small>' + (st.hd ? 'von Hand' : 'manuell') + '</small>' : '');
+    else if (!st.zp) fuss = '<s>◷</s> Manueller Modus';
+    else if (st.nt) fuss = '◷ ' + (st.nd ? st.nd + ' ' : '') + st.nt + ' → Stufe ' + stufeKomma(st.ns) + (st.ov ? '<small>' + (st.hd ? 'von Hand' : 'geändert') + '</small>' : '');
     else fuss = '◷ kein Wechsel';
     const uhr = st.t ? hhmm(st.t) : '--:--';
-    return '<div class="oled"><div class="ok"><span>' + (verbunden ? '▂▄▆' : '✕') + '</span><span>' + uhr + '</span></div>' +
+    return '<div class="oled"><div class="ok"><span>' + (verbunden ? '▂▄▆' : '✕') + '</span>' + (st.fk === 3 ? '<span class="om2">Thermometer?</span>' : '') + '<span>' + uhr + '</span></div>' +
       '<div class="om"><b>' + stufeGross(s) + '</b><em>' + (isNaN(t) ? '--' : t.toFixed(1).replace('.', ',')) + '°</em></div>' +
       '<div class="of">' + fuss + '</div></div>';
   }
@@ -248,6 +410,12 @@
         '<div class="zl"><button data-a="urlaub">Ändern</button><button class="rot" data-a="urlaubaus">Beenden</button></div></div>';
     }
 
+    // ab 1.8.0: Modus Wochenplan / Manuell (Schalter „Zeitplan“), direkt über der Stufe
+    h += '<div class="k"><div class="kt">Modus' + (st.ue ? '<span>Urlaub bis ' + datum(st.ue).slice(3) + '</span>' : '') + '</div><div class="seg">' +
+      '<button data-a="zp" data-v="1"' + (st.zp ? ' class="an"' : '') + '>' + (st.zp ? '✓ ' : '') + 'Wochenplan</button>' +
+      '<button data-a="zp" data-v="0"' + (!st.zp ? ' class="an"' : '') + '>' + (!st.zp ? '✓ ' : '') + 'Manuell</button></div>' +
+      '<p class="kl">' + (st.zp ? 'Eine Stufe von Hand gilt bis zum nächsten Wechsel im Plan.' : 'Die gewählte Stufe bleibt, bis sie von Hand geändert wird. Der Wochenplan ruht.') + '</p></div>';
+
     let hinweis = 'bleibt bis zur Änderung';
     if (st.be) hinweis = 'antippen beendet den Boost';
     else if (st.ue) hinweis = 'Urlaubsstufe';
@@ -260,10 +428,6 @@
     for (let i = 1; i <= 7; i++) h += '<span>' + i + '</span>';
     h += '</div></div></div>';
 
-    h += '<div class="k"><div class="kt">Betrieb' + (st.ue ? '<span>pausiert bis ' + datum(st.ue).slice(3) + '</span>' : '') + '</div><div class="seg">' +
-      '<button data-a="zp" data-v="1"' + (st.zp ? ' class="an"' : '') + '>' + (st.zp ? '✓ ' : '') + 'Wochenplan</button>' +
-      '<button data-a="zp" data-v="0"' + (!st.zp ? ' class="an"' : '') + '>' + (!st.zp ? '✓ ' : '') + 'Manuell</button></div></div>';
-
     if (!st.be) {
       h += '<div class="k"><div class="kt">Boost<span>Stufe ' + stufeTxt(num('number/Boost Stufe', 7)) + ', danach zurück</span></div><div class="zl">' +
         '<button class="bo" data-a="boost" data-v="30">30 min</button><button class="bo" data-a="boost" data-v="60">1 h</button><button class="bo" data-a="boost" data-v="120">2 h</button></div></div>';
@@ -273,7 +437,8 @@
     // Wochenplan
     const jetzt = st.t ? new Date(st.t * 1000) : new Date();
     const heute = (jetzt.getDay() + 6) % 7, pos = ((jetzt.getHours() * 60 + jetzt.getMinutes()) / 1440) * 100;
-    h += '<div class="k"><div class="kt">Wochenplan<span>antippen zum Bearbeiten</span></div>';
+    h += verlauf();                      // ab 1.7.0
+    h += '<div class="k"><div class="kt">Wochenplan<span>' + (st.zp ? 'antippen zum Bearbeiten' : 'ruht (Modus Manuell) · bearbeiten') + '</span></div>';
     for (let d = 0; d < 7; d++) {
       const p = planTag(d);
       h += '<div class="tag' + (d === heute ? ' heute' : '') + '" data-a="tag" data-v="' + d + '"><b>' + WT[d] + '</b><div class="tl">' + leiste(p, letzteStufeVor(d), 20) +
@@ -285,7 +450,10 @@
   }
 
   function untertitel() {
-    const t = num('sensor/Raumtemperatur', NaN), temp = isNaN(t) ? '' : ' · Raum ' + t.toFixed(1).replace('.', ',') + ' °C';
+    const t = num('sensor/Raumtemperatur', NaN);
+    // ab 1.9.0: Herkunft nur nennen, wenn das Funk-Thermometer gerade nicht liefert
+    const quelle = st.fk === 3 ? ' (Bedienteil, Funk-Thermometer ohne Signal)' : st.fk === 1 ? ' (Bedienteil, Funk-Thermometer wird gesucht)' : '';
+    const temp = isNaN(t) ? '' : ' · Raum ' + t.toFixed(1).replace('.', ',') + ' °C' + quelle;
     if (!verbunden) return 'Verbindung wird aufgebaut …';
     if (st.tm) return 'Testmodus – Motor wird von Hand gesteuert' + (st.tu === 0 ? ' · Treiber antwortet nicht (UART)' : '');
     if (st.hl) return 'Referenzfahrt läuft';
@@ -295,7 +463,7 @@
     if (st.as === 2) return 'Warnung: Winkelsensor sieht keinen Magneten';
     if (st.be) return 'Boost aktiv bis ' + hhmm(st.be);
     if (st.ue) return 'Urlaub bis ' + datum(st.ue);
-    if (!st.zp) return 'Manuell · Wochenplan pausiert' + temp;
+    if (!st.zp) return 'Manueller Modus · Wochenplan ruht' + temp;
     return 'Wochenplan aktiv' + (st.ov ? (st.hd ? ' · von Hand gedreht' : ' · manuell geändert') : '') + temp;
   }
 
@@ -313,10 +481,20 @@
     ['… bis', 'time', 'Display an bis'],
     ['Gedimmt an um Planwechsel (± min, 0 = nie)', 'number', 'Display um Wechsel', 0, 60, 1],   // ab 1.5.0
     ['Im Urlaub aus (Taste weckt)', 'switch', 'Display aus im Urlaub'],                          // ab 1.5.0
-    ['Temperatur-Korrektur (°C)', 'number', 'Temperatur Korrektur', -15, 5, 0.5],
+    ['Temperatur-Korrektur Bedienteil (°C)', 'number', 'Temperatur Korrektur', -15, 5, 0.5],
     ['Brenner-Schwelle (°C)', 'number', 'Brenner Schwelle', 25, 80, 1],
     ['Bedienteil'],                                                                               // ab 1.6.0
     ['Tasten tauschen (an für Gehäuse v0.5, aus für v0.4)', 'switch', 'Tasten tauschen'],
+    ['Funk-Thermometer (ThermoPro TP357S)'],                                                      // ab 1.9.0
+    ['Funk-Thermometer benutzen', 'switch', 'Funk-Thermometer'],
+    ['Zustand', 'info', 'text_sensor/Funk Zustand'],
+    ['Gerät (MAC, leer = automatisch suchen)', 'text', 'Funk MAC', 'automatisch'],
+    ['Temperatur', 'info', 'sensor/Funk Temperatur'],
+    ['Luftfeuchte', 'info', 'sensor/Funk Luftfeuchte'],
+    ['Signal', 'info', 'sensor/Funk Signal'],
+    ['Batterie', 'info', 'sensor/Funk Batterie'],
+    ['Anderes Thermometer suchen', 'button', 'Funk neu suchen', 'Neu suchen'],
+    ['Solange das Thermometer sendet, zeigen Display, Startseite und Verlauf seine Werte. Kommt 10 Minuten lang nichts, gilt wieder der Fühler im Bedienteil (mit der Temperatur-Korrektur), das Display zeigt dann oben „Thermometer?“. Die Suche nimmt das stärkste ThermoPro TP3xx in der Nähe; ein anderes Gerät kann man mit seiner MAC eintragen.', 'txt'],
     ['Mechanik (Schritte ab Anschlag 7)'],
     ['Position Stufe 7', 'number', 'Position Stufe 7', 0, 1000, 1],
     ['Schritte je Stufe (7 → 1)', 'number', 'Schritte je Stufe', 10, 1000, 1],
@@ -347,6 +525,8 @@
     ['Test-Tempo (Schritte/s)', 'number', 'Test Tempo', 50, 1500, 50],
     ['Diagnose'],
     ['Luftfeuchte', 'info', 'sensor/Luftfeuchte'],
+    ['Temperatur Bedienteil (SHT40)', 'info', 'sensor/Temperatur Bedienteil'],                   // ab 1.9.0
+    ['Luftfeuchte Bedienteil', 'info', 'sensor/Luftfeuchte Bedienteil'],
     ['Ofentemperatur', 'info', 'sensor/Ofentemperatur'],
     ['Brenner', 'info', 'binary_sensor/Brenner'],
     ['Motortreiber (UART)', 'info', 'binary_sensor/Treiber UART'],
@@ -375,6 +555,7 @@
       let r = '';
       if (typ === 'number') r = '<input type="number" inputmode="decimal" data-n="' + esc(name) + '" min="' + e[3] + '" max="' + e[4] + '" step="' + e[5] + '" value="' + num('number/' + name, '') + '">';
       else if (typ === 'time') r = '<input type="time" data-t="' + esc(name) + '" value="' + String(val('time/' + name, '')).slice(0, 5) + '">';
+      else if (typ === 'text') r = '<input type="text" class="mac" data-x="' + esc(name) + '" maxlength="17" autocomplete="off" spellcheck="false" placeholder="' + esc(e[3] || '') + '" value="' + esc(val('text/' + name, '')) + '">';
       else if (typ === 'switch') r = '<button class="sw' + (val('switch/' + name, false) ? ' an' : '') + '" data-a="sw" data-v="' + esc(name) + '"><i></i></button>';
       else if (typ === 'button') r = '<button class="kl" data-a="btn" data-v="' + esc(name) + '">' + e[3] + '</button>';
       else if (typ === 'fw') r = '<button class="kl" data-a="fw">Datei wählen …</button>';
@@ -382,7 +563,7 @@
       else if (typ === 'lokal') { const b = lokalLesen(); r = b ? '<button class="kl" data-a="sich_lokal">' + sichDatum(b) + ' laden</button>' : '<span class="grau">keine</span>'; }
       else if (typ === 'txt') { h += '<p class="kl">' + lab + '</p>'; return; }
       else if (e[3] === 'dauer') r = '<span class="grau">' + dauer(num(name, NaN)) + '</span>';
-      else r = '<span class="grau">' + esc(S[name] ? S[name].state : '–') + '</span>';
+      else { const sv = S[name] ? String(S[name].state) : '–'; r = '<span class="grau">' + esc(sv === 'NA' || /^nan/i.test(sv) ? '–' : sv) + '</span>'; }
       h += '<div class="ez"><span>' + lab + '</span>' + r + '</div>';
     });
     h += '</div><div class="k zeile" data-a="esp"><span>ESPHome-Standardliste anzeigen</span><span>›</span></div>';
@@ -450,7 +631,9 @@
   async function aktion(a, v) {
     switch (a) {
       case 'stufe': await setNum('Stufe', v); break;
-      case 'zp': await sw('Zeitplan', v === '1'); break;
+      case 'zp':                         // ab 1.8.0: Modus
+        if ((v === '1') !== !!st.zp && await sw('Zeitplan', v === '1')) meldung(v === '1' ? 'Wochenplan – Stufe folgt dem Plan' : 'Manueller Modus – Stufe bleibt');
+        break;
       case 'boost': await setNum('Boost Dauer', v); await sw('Boost', true); break;
       case 'boostplus': await druck('Boost plus 30'); break;
       case 'boostaus': await sw('Boost', false); break;
@@ -496,6 +679,7 @@
         dlg = { typ: 'urlaub', tage: t, jahr: z.getFullYear(), monat: z.getMonth(), stufe: stufeGrenze(num('number/Urlaub Stufe', 1)), zeit: String(val('time/Urlaub Heizen ab', '12:00')).slice(0, 5) };
         void n; zeichneDlg(); break;
       }
+      case 'vt': vTage = +v; vZeiger = null; try { localStorage.setItem('hz-verlauf-tage', String(vTage)); } catch (e) { /* egal */ } verlaufZeichnen(); break;
       case 'zu': dlg = null; zeichneDlg(); break;
       // Tag bearbeiten
       case 'wl': { dlgLesen(); const [i, r] = v.split(',').map(Number); dlg.arr[i].l = stufeGrenze(dlg.arr[i].l + r); zeichneDlg(); break; }
@@ -608,6 +792,18 @@
   .kal .heute{outline:1px solid var(--grau);border-radius:50%}.kal .zw{background:#173246}.kal .ziel{background:var(--akz);color:#06131c;font-weight:700;border-radius:0 18px 18px 0}
   #hz-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#333;color:#fff;padding:10px 18px;border-radius:20px;opacity:0;transition:.2s;z-index:20;pointer-events:none}#hz-toast.an{opacity:1}
   .hinw{border:1px solid var(--or)}
+  input.mac{width:150px;font-family:ui-monospace,Menlo,monospace;font-size:13px;text-transform:uppercase}.ok .om2{font-size:11px;align-self:center}
+  .vseg{margin-bottom:12px}.vseg button{padding:9px 2px;white-space:nowrap}
+  .vkz{display:flex;gap:8px;margin-bottom:14px}.vkz div{flex:1;background:var(--feld);border-radius:10px;padding:7px 9px}.vkz b{display:block;font-size:16px;white-space:nowrap}.vkz small{color:var(--grau);font-size:11px}
+  .vbox{position:relative}.vlab{color:var(--grau);font-size:11px;margin:0 0 2px 30px}.vsvg{display:block;touch-action:pan-y;cursor:crosshair;-webkit-user-select:none;user-select:none}
+  .vg{stroke:var(--rand);stroke-width:1}.vm{stroke:var(--rand);stroke-width:1;stroke-dasharray:2 3}.vt{fill:var(--grau);font-size:10px}
+  .vl{fill:none;stroke:var(--akz);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.vbg{fill:var(--feld)}.vb{fill:var(--or)}
+  .vz{stroke:var(--txt);stroke-width:1}.vp{fill:var(--akz);stroke:var(--karte);stroke-width:2}
+  .vtip{position:absolute;top:22px;z-index:2;width:184px;white-space:nowrap;box-sizing:border-box;background:var(--karte);border:1px solid var(--rand);border-radius:10px;padding:6px 10px;box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
+  .vtip small{color:var(--grau);font-size:11px}.vtip div{display:flex;align-items:center;gap:7px;font-size:14px}.vtip i{width:12px;height:3px;border-radius:2px}.vtip .kt1{background:var(--akz)}.vtip span{margin-left:auto;color:var(--grau);font-size:12px}
+  .vleg{display:flex;align-items:center;gap:3px;color:var(--grau);font-size:11px;margin:6px 0 0 30px}.vleg i{width:12px;height:8px;border-radius:2px}.vleg .vtr{margin:0 3px}
+  #hz-verlauf>.kl{margin:8px 0 0 30px}
+  @media(prefers-color-scheme:light){.seg .an,.chips .an,.kal .zw{background:#d6ebfa}.sw.an{background:#bfe0f5}.vtip{box-shadow:0 4px 14px rgba(0,0,0,.12)}}
   esp-app{display:block;margin-top:20px}`;
 
   function init() {
@@ -629,8 +825,17 @@
       f.text().then((t) => { let b; try { b = JSON.parse(t); } catch (e) { alert('Die Datei ist keine gültige Sicherung.'); return; } sicherungLaden(b, true); });
     });
 
+    // Verlauf: antippen oder ziehen zeigt die Werte einer Stunde (ab 1.7.0)
+    let vZiehen = false;
+    wurzel.addEventListener('pointerdown', (e) => { if (e.target.closest('.vsvg')) { vZiehen = true; verlaufZeiger(e); } });
+    document.addEventListener('pointermove', (e) => {
+      if (vZiehen || (e.pointerType === 'mouse' && e.target.closest && e.target.closest('.vsvg'))) verlaufZeiger(e);
+    });
+    const vEnde = () => { vZiehen = false; };
+    document.addEventListener('pointerup', vEnde); document.addEventListener('pointercancel', vEnde);
     document.body.addEventListener('click', (e) => {
       if (e.target === dlgEl) { dlg = null; zeichneDlg(); return; }
+      if (vZeiger !== null && e.target.closest('#hz-verlauf') && !e.target.closest('.vsvg, [data-a]')) { vZeiger = null; verlaufZeichnen(); return; }
       const el = e.target.closest('[data-a]');
       if (el && (wurzel.contains(el) || dlgEl.contains(el))) aktion(el.dataset.a, el.dataset.v);
     });
@@ -642,6 +847,7 @@
       const i = e.target;
       if (i.dataset.n) setNum(i.dataset.n, i.value).then((ok) => ok && meldung('Gespeichert'));
       else if (i.dataset.t && i.value) post('time', i.dataset.t, 'set', { value: i.value + ':00' }).then((ok) => ok && meldung('Gespeichert'));
+      else if (i.dataset.x !== undefined) post('text', i.dataset.x, 'set', { value: i.value.trim() }).then((ok) => ok && meldung(i.value.trim() ? 'Gespeichert' : 'Sucht automatisch'));   // ab 1.9.0
       i.blur();
     });
 

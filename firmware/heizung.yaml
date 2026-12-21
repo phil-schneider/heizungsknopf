@@ -2,7 +2,8 @@
 #  Heizungs-Knopf v2 – Firmware mit Wochenplan, Boost, Urlaub, Menü
 #  Hauptplatine: ESP32-C3-WROOM-02-N4 + TMC2209 (STEP/DIR, Strom per UART)
 #  Bedienteil:   2,42"-OLED SSD1309 (I2C 0x3C), Tasten PLUS/MINUS, SHT40 (0x44)
-#  Sensoren:     DS18B20 am Warmluftaustritt, optional Winkelsensor AS5600 (0x36, J7)
+#  Sensoren:     DS18B20 am Warmluftaustritt, optional Winkelsensor AS5600 (0x36, J7),
+#                ab 1.9.0 optional Funk-Thermometer ThermoPro TP357S (Bluetooth LE)
 #  Referenz:     ohne Endschalter – der Motor fährt gegen den festen Anschlag 7
 #                des Knopfs (ab 1.1.1; vorher ✱). Richtung 7 braucht wenig Kraft.
 #                Der Stecker ENDSTOP (J4, GPIO5) bleibt frei.
@@ -10,8 +11,8 @@
 #                in mA einstellbar; SpreadCycle oder StealthChop per Schalter.
 #  Eigenständig, ohne Home Assistant. Weboberfläche: heizung_ui.js
 #
-#  Menü (beide Tasten): Zeitplan, Boost, Urlaub, Referenzfahrt, Info, Exit.
-#  Info: 5 Seiten (Netzwerk, Firmware, System, Sensoren, Winkel), +/- blättern, beide = zurück.
+#  Menü (beide Tasten): Modus, Boost, Urlaub, Referenzfahrt, Info, Exit.
+#  Info: 6 Seiten (Netzwerk, Firmware, System, Sensoren, Winkel, Funk), +/- blättern, beide = zurück.
 #  Firmware-Version steht unter substitutions → version (bei Änderungen hochzählen).
 #
 #  DISPLAY: nach jeder Bedienung 60 s hell („Helligkeit“), dann gedimmt („Helligkeit
@@ -26,6 +27,18 @@
 #  im Urlaub“, Standard an). Bei laufendem Wochenplan ist es „Display um Wechsel“ Minuten
 #  (Standard 10) vor und nach jedem Planwechsel gedimmt an, auch ausserhalb des Zeitfensters.
 #  Eine Taste weckt es immer: 60 s hell, dann wie oben.
+#
+#  MODUS (ab 1.8.0): Wochenplan oder Manuell. Umschalten im Menü am Bedienteil (beide Tasten
+#  halten → „Modus“ ist der erste Punkt → beide Tasten) oder im Web (Karte „Modus“).
+#   - Wochenplan: Eine Stufe von Hand (Taste, Web, Drehen am Knopf) gilt bis zum nächsten Wechsel
+#     im Plan, dann übernimmt der Plan wieder. Beim Umschalten auf Wochenplan gilt sofort die
+#     Stufe aus dem Plan.
+#   - Manuell: Es gilt die Stufe, die man selbst wählt. Der Wochenplan verstellt nichts (auch nicht
+#     zu den Wechselzeiten), bis man wieder auf Wochenplan schaltet. Beim Umschalten bleibt die
+#     aktuelle Stufe. Nach einem Urlaub kommt die zuletzt gewählte Stufe zurück (bis 1.7.0 blieb
+#     die Urlaubsstufe stehen). Boost und Urlaub gehen in beiden Modi.
+#  Intern ist das weiterhin der Schalter „Zeitplan“ (an = Wochenplan, aus = Manuell); der Name
+#  bleibt, damit der gespeicherte Zustand und alte Sicherungen weiter passen.
 #
 #  TASTEN TAUSCHEN (ab 1.6.0): Schalter „Tasten tauschen“ in der Weboberfläche (Einstellungen →
 #  Bedienteil), ohne neu zu kompilieren. Im Bedienteil-Gehäuse v0.5 ist die Bedienplatine um 180°
@@ -50,9 +63,27 @@
 #   - Achtung: Wird die Kappe abgezogen und der Knopf ohne sie gedreht, sieht der Sensor das
 #     nicht. Danach oder nach dem Umstecken der Kappe eine Referenzfahrt machen.
 #
+#  FUNK-THERMOMETER (ab 1.9.0, optional): ThermoPro TP357S (auch andere TP35x/TP3xx) irgendwo im Raum.
+#  Es sendet Temperatur und Luftfeuchte alle paar Sekunden per Bluetooth LE; der ESP32-C3 hört nur
+#  mit (kein Koppeln, die ThermoPro-App funktioniert weiter). Solange Werte ankommen, sind „Raumtemperatur“
+#  und „Luftfeuchte“ (Display, Web, Verlauf) die Werte des Thermometers. Kommt 10 min lang nichts,
+#  gilt wieder der SHT40 im Bedienteil (mit „Temperatur Korrektur“); das Display zeigt dann oben
+#  „Thermometer?“. Ohne Thermometer arbeitet die Firmware wie 1.8.0.
+#   - Gerät: Text „Funk MAC“ (Web → Einstellungen → Funk-Thermometer). Leer = automatisch suchen:
+#     Die Firmware hört 15 s lang zu und übernimmt das stärkste TP3xx in der Nähe. „Funk neu suchen“
+#     leert das Feld. Die MAC kann auch von Hand eingetragen werden (z. B. aus nRF Connect).
+#   - Schalter „Funk-Thermometer“ aus: kein Bluetooth-Scan, Temperatur wieder vom Bedienteil.
+#   - Info-Seite 6 „Funk“: Zustand, Gerät, Werte, Signal, Batterie, letzter Empfang.
+#
 #  SICHERN (ab 1.4.1, nur Weboberfläche): Einstellungen → „Einstellungen sichern“ speichert
 #  Wochenplan und Einstellungen als JSON-Datei und lädt sie wieder. Vor jedem Firmware-Update
 #  über die Weboberfläche sichert die Seite automatisch und bietet danach „Wiederherstellen“ an.
+#
+#  VERLAUF (ab 1.7.0): 14 Tage, je Stunde Ø Raumtemperatur und Minuten mit Brenner an, dazu jeder
+#  Stufenwechsel mit Uhrzeit (minutengenau). Liegt im Flash (NVS, zusammen ca. 1,8 KB) und wird
+#  höchstens einmal pro Stunde plus bei jedem Stufenwechsel geschrieben; Neustart und Update
+#  überstehen ihn, verloren geht höchstens die laufende Stunde. Die Weboberfläche liest ihn aus
+#  dem Text-Sensor „Verlauf“ (Format siehe hz::vl_text in heizung_logik.h).
 #
 #  Dateien im selben Ordner:  heizung.yaml · heizung_logik.h · heizung_ui.js · secrets.yaml
 #
@@ -74,7 +105,7 @@
 
 substitutions:
   name: heizung
-  version: "1.6.0"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.9.0"        # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
   speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
   homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
@@ -93,6 +124,11 @@ esphome:
     priority: -100
     then:
       - script.execute: plan_laden
+      - if:                                 # ab 1.9.0: ohne Funk-Thermometer kein Bluetooth-Scan
+          condition:
+            switch.is_off: funk_sw
+          then:
+            - esp32_ble_tracker.stop_scan:
       - delay: 3s
       - script.execute: wake_display
       - if:
@@ -111,6 +147,55 @@ esp32:
 
 logger:
   hardware_uart: USB_SERIAL_JTAG
+
+# ---------------------------------------------------------------------
+# Funk-Thermometer ThermoPro TP357S (ab 1.9.0): Bluetooth LE nur mithören.
+# Die Werte stehen in den Herstellerdaten der Werbung, Dekodierung in hz::tp_lesen
+# (gleiches Format wie ESPHome thermopro_ble). Aktiver Scan, damit auch ein Name aus der
+# Scan-Antwort ankommt (ESPHome-Standard).
+# ---------------------------------------------------------------------
+esp32_ble_tracker:
+  id: ble_scan
+  scan_parameters:
+    active: true
+  on_ble_advertise:
+    - then:
+        - lambda: |-
+            if (!id(funk_sw).state) return;
+            const uint64_t soll = hz::mac_zahl(id(funk_mac).state);
+            const uint64_t adr = x.address_uint64();
+            if (soll != 0 && adr != soll) return;                       // fremdes Gerät
+            if (soll == 0 && !hz::tp_name_passt(x.get_name().c_str())) return;   // Suche: nur TP3xx
+            float t = NAN, h = NAN;
+            int akku = -1;
+            bool ok = false;
+            for (const auto &md : x.get_manufacturer_datas()) {
+              if (hz::tp_lesen(md.uuid.uuid16(), md.data.data(), md.data.size(), t, h, akku) && hz::tp_plausibel(t, h)) {
+                ok = true;
+                break;
+              }
+            }
+            if (!ok) return;
+            const uint32_t ms = millis() | 1;                                 // 0 heisst „nie“
+            if (soll == 0) {
+              // Suche: stärkstes Gerät merken, übernommen wird nach FUNK_SUCHE_MS (interval 1s)
+              if (id(funk_such_mac) == 0 || x.get_rssi() > id(funk_such_rssi)) {
+                id(funk_such_mac) = adr;
+                id(funk_such_rssi) = x.get_rssi();
+              }
+              if (id(funk_such_t0) == 0) {
+                id(funk_such_t0) = ms;
+                ESP_LOGI("funk", "Funk-Thermometer %s gehört (%d dBm), suche noch %u s weiter",
+                         x.get_name().c_str(), x.get_rssi(), (unsigned) (hz::FUNK_SUCHE_MS / 1000));
+              }
+              return;
+            }
+            if (id(funk_ms) == 0) ESP_LOGI("funk", "Funk-Thermometer empfangen: %.1f °C, %.0f %%, %d dBm", t, h, x.get_rssi());
+            id(funk_ms) = ms;
+            id(funk_temp) = t;
+            id(funk_feuchte) = h;
+            if (akku >= 0) id(funk_akku) = akku;
+            id(funk_rssi) = x.get_rssi();
 
 wifi:
   ssid: !secret heizung_wifi_ssid
@@ -174,9 +259,38 @@ time:
               if (!now.is_valid()) return;
               int tag = hz::wtag_mo0(now.day_of_week);
               int minute = now.hour * 60 + now.minute;
-              // Ein Wechsel im Plan beendet die manuelle Übersteuerung
-              if (hz::wechsel_bei(tag, minute)) id(manuell) = false;
+              // Ein Wechsel im Plan beendet die manuelle Übersteuerung – nur im Modus Wochenplan
+              // (ab 1.8.0: im Modus Manuell verstellt der Plan nichts, auch nicht im Urlaub)
+              if (id(zeitplan).state && hz::wechsel_bei(tag, minute)) id(manuell) = false;
               id(neu_berechnen).execute();
+              // Verlauf (ab 1.7.0): jede Minute sammeln, volle Stunde und Stufenwechsel ablegen.
+              // Die Daten liegen hier statt in „globals“: ESPHome 2026.12 legt globals im erzeugten C++
+              // vor der Einbindung von heizung_logik.h an und kennt dort die Verlauf-Typen noch nicht.
+              // Gespeichert wird wie bei globals mit restore_value im Flash (NVS): nur bei Änderung,
+              // geschrieben spätestens nach flash_write_interval (60 s) und beim geordneten Neustart.
+              {
+                static hz::VerlaufStd vl_std{};
+                static hz::VerlaufEv vl_ev{};
+                static hz::VerlaufAkku vl_akku{};
+                static ESPPreferenceObject p_std, p_ev;
+                static bool geladen = false;
+                if (!geladen) {
+                  p_std = global_preferences->make_preference<hz::VerlaufStd>(fnv1_hash("hz_verlauf_std"));
+                  p_ev = global_preferences->make_preference<hz::VerlaufEv>(fnv1_hash("hz_verlauf_ev"));
+                  if (!p_std.load(&vl_std)) vl_std = hz::VerlaufStd{};
+                  if (!p_ev.load(&vl_ev)) vl_ev = hz::VerlaufEv{};
+                  geladen = true;
+                }
+                const uint32_t ts = (uint32_t) now.timestamp;
+                const float t = id(raumtemp).state;
+                const bool neu_std = hz::vl_minute(vl_std, vl_akku, ts, t, id(raumtemp).has_state() && !std::isnan(t),
+                                                   id(brenner).state);
+                const bool neu_ev = hz::vl_stufe(vl_ev, ts, id(stufe_hs));
+                if (neu_std) p_std.save(&vl_std);
+                if (neu_ev) p_ev.save(&vl_ev);
+                if (neu_std || neu_ev || now.minute % 10 == 0 || !id(verlauf_ts).has_state())
+                  id(verlauf_ts).publish_state(hz::vl_text(vl_std, vl_ev, vl_akku));
+              }
               // Display-Zeitfenster: nur prüfen, wenn gerade niemand bedient
               if (!id(wake_display).is_running()) id(display_ruhe).execute();
               // Tägliche Referenzfahrt – nur ohne (kalibrierten) Winkelsensor
@@ -191,13 +305,16 @@ time:
 globals:
   # Ab 1.4.0 in Halbstufen (Stufe × 2: 2 … 14) und mit neuen Namen, damit gespeicherte
   # ganze Stufen aus älteren Versionen nicht als Halbstufen gelesen werden.
-  - id: basis_hs              # Stufe aus Plan / Hand / Urlaub (ohne Boost)
+  - id: basis_hs              # Stufe aus Plan / Hand (ohne Boost; ab 1.8.0 ohne Urlaub)
     type: int
     restore_value: true
     initial_value: "2"
   - id: stufe_hs              # tatsächlich angefahrene Stufe
     type: int
     restore_value: true
+    initial_value: "2"
+  - id: ziel_hs               # ab 1.8.0: Stufe ohne Boost (Plan, Hand oder Urlaub), für Anzeige und Web
+    type: int
     initial_value: "2"
   - id: manuell               # von Hand übersteuert bis zum nächsten Wechsel
     type: bool
@@ -226,7 +343,7 @@ globals:
   - id: ui_mode               # 0 = normal, 1 = Menü, 2 = Urlaub einstellen, 3 = Info
     type: int
     initial_value: "0"
-  - id: info_seite            # Info-Menü: 0 Netzwerk, 1 Firmware, 2 System, 3 Sensoren, 4 Winkel
+  - id: info_seite            # Info-Menü: 0 Netzwerk, 1 Firmware, 2 System, 3 Sensoren, 4 Winkel, 5 Funk
     type: int
     initial_value: "0"
   - id: ref_letzte            # Unix-Zeit der letzten Referenzfahrt (0 = noch keine seit dem Start)
@@ -329,6 +446,34 @@ globals:
     type: bool
     initial_value: "false"
 
+  # ---------- Funk-Thermometer (ab 1.9.0) ----------
+  - id: funk_ms               # millis() des letzten gültigen Werts, 0 = noch nie
+    type: uint32_t
+    initial_value: "0"
+  - id: funk_temp
+    type: float
+    initial_value: "NAN"
+  - id: funk_feuchte
+    type: float
+    initial_value: "NAN"
+  - id: funk_akku             # 1 / 50 / 100 %, -1 = unbekannt
+    type: int
+    initial_value: "-1"
+  - id: funk_rssi             # dBm
+    type: int
+    initial_value: "0"
+  - id: funk_such_mac         # Suche: stärkstes TP3xx bisher (0 = keins)
+    type: uint64_t
+    initial_value: "0"
+  - id: funk_such_rssi
+    type: int
+    initial_value: "-999"
+  - id: funk_such_t0          # Suche: millis() beim ersten Fund, 0 = keine Suche
+    type: uint32_t
+    initial_value: "0"
+
+  # Verlauf (ab 1.7.0): keine globals mehr, siehe Minutentakt bei „time: on_time“ (ab 1.8.0)
+
 # ---------------------------------------------------------------------
 # Bus, Sensoren
 # ---------------------------------------------------------------------
@@ -352,19 +497,97 @@ one_wire:
     pin: GPIO6
 
 sensor:
+  # SHT40 im Bedienteil. Ab 1.9.0 eigene Namen; „Raumtemperatur“ und „Luftfeuchte“ (unten) nehmen
+  # die Werte des Funk-Thermometers, solange es sendet, sonst diese.
   - platform: sht4x
     address: 0x44
     update_interval: 30s
     temperature:
-      id: raumtemp
-      name: "Raumtemperatur"
+      id: temp_bt
+      name: "Temperatur Bedienteil"
+      entity_category: diagnostic
       filters:
         - lambda: return x + id(cfg_offset).state;
-      web_server: {sorting_group_id: grp_bedienung, sorting_weight: 2}
+      web_server: {sorting_group_id: grp_diag, sorting_weight: 1}
     humidity:
-      id: feuchte
-      name: "Luftfeuchte"
-      web_server: {sorting_group_id: grp_bedienung, sorting_weight: 3}
+      id: feuchte_bt
+      name: "Luftfeuchte Bedienteil"
+      entity_category: diagnostic
+      web_server: {sorting_group_id: grp_diag, sorting_weight: 1}
+
+  # Raumtemperatur für Display, Web und Verlauf (ab 1.9.0 ausgewählt): Funk-Thermometer, solange es
+  # in den letzten 10 min gesendet hat, sonst SHT40 im Bedienteil.
+  - platform: template
+    id: raumtemp
+    name: "Raumtemperatur"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    accuracy_decimals: 1
+    update_interval: 30s
+    lambda: |-
+      if (hz::funk_frisch(id(funk_sw).state && hz::mac_zahl(id(funk_mac).state) != 0, id(funk_ms), millis()))
+        return id(funk_temp);
+      return id(temp_bt).has_state() ? id(temp_bt).state : NAN;
+    web_server: {sorting_group_id: grp_bedienung, sorting_weight: 2}
+
+  - platform: template
+    id: feuchte
+    name: "Luftfeuchte"
+    unit_of_measurement: "%"
+    device_class: humidity
+    accuracy_decimals: 0
+    update_interval: 30s
+    lambda: |-
+      if (hz::funk_frisch(id(funk_sw).state && hz::mac_zahl(id(funk_mac).state) != 0, id(funk_ms), millis()))
+        return id(funk_feuchte);
+      return id(feuchte_bt).has_state() ? id(feuchte_bt).state : NAN;
+    web_server: {sorting_group_id: grp_bedienung, sorting_weight: 3}
+
+  # Funk-Thermometer direkt (leer, wenn seit 10 min nichts kam)
+  - platform: template
+    id: funk_temp_s
+    name: "Funk Temperatur"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      return hz::funk_frisch(id(funk_sw).state, id(funk_ms), millis()) ? id(funk_temp) : NAN;
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 31}
+
+  - platform: template
+    name: "Funk Luftfeuchte"
+    unit_of_measurement: "%"
+    device_class: humidity
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      return hz::funk_frisch(id(funk_sw).state, id(funk_ms), millis()) ? id(funk_feuchte) : NAN;
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 31}
+
+  - platform: template
+    name: "Funk Signal"
+    unit_of_measurement: "dBm"
+    device_class: signal_strength
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      return hz::funk_frisch(id(funk_sw).state, id(funk_ms), millis()) ? (float) id(funk_rssi) : NAN;
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 31}
+
+  - platform: template
+    name: "Funk Batterie"
+    unit_of_measurement: "%"
+    device_class: battery
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      return id(funk_akku) >= 0 ? (float) id(funk_akku) : NAN;
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 31}
 
   - platform: dallas_temp
     id: ofentemp
@@ -446,6 +669,26 @@ text_sensor:
     name: "Status"
     entity_category: diagnostic
     web_server: {sorting_group_id: grp_diag, sorting_weight: 9}
+
+  # Verlauf der letzten 14 Tage für die Weboberfläche (ab 1.7.0), jede volle Stunde,
+  # bei Stufenwechsel und alle 10 min neu
+  - platform: template
+    id: verlauf_ts
+    name: "Verlauf"
+    entity_category: diagnostic
+    web_server: {sorting_group_id: grp_diag, sorting_weight: 20}
+
+  # Funk-Thermometer (ab 1.9.0): „ok (vor 8 s)“, „sucht …“, „kein Signal seit 14 min“, „aus“
+  - platform: template
+    name: "Funk Zustand"
+    entity_category: diagnostic
+    update_interval: 10s
+    lambda: |-
+      const bool an = id(funk_sw).state;
+      const bool mac = hz::mac_zahl(id(funk_mac).state) != 0;
+      const int z = hz::funk_zustand(an, mac, hz::funk_frisch(an, id(funk_ms), millis()));
+      return hz::funk_zustand_text(z, id(funk_ms), millis(), id(funk_such_t0) != 0);
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 30}
 
   - platform: wifi_info
     ip_address:
@@ -602,6 +845,36 @@ interval:
   - interval: 30s
     then:
       - script.execute: status_senden
+
+  # Funk-Thermometer (ab 1.9.0): Suche abschliessen, Zustandswechsel melden
+  - interval: 1s
+    then:
+      - lambda: |-
+          static int z_alt = -1;
+          if (id(funk_such_t0) != 0 && millis() - id(funk_such_t0) >= hz::FUNK_SUCHE_MS) {
+            const uint64_t m = id(funk_such_mac);
+            const int rssi = id(funk_such_rssi);
+            id(funk_such_t0) = 0;
+            id(funk_such_mac) = 0;
+            id(funk_such_rssi) = -999;
+            if (m != 0 && id(funk_sw).state && hz::mac_zahl(id(funk_mac).state) == 0) {
+              const std::string t = hz::mac_text(m);
+              ESP_LOGI("funk", "Funk-Thermometer übernommen: %s (%d dBm)", t.c_str(), rssi);
+              auto call = id(funk_mac).make_call();
+              call.set_value(t);
+              call.perform();
+              id(zeige_hinweis).execute("Funk-Thermometer", "gefunden");
+            }
+          }
+          const bool an = id(funk_sw).state;
+          const int z = hz::funk_zustand(an, hz::mac_zahl(id(funk_mac).state) != 0, hz::funk_frisch(an, id(funk_ms), millis()));
+          if (z != z_alt) {
+            if (z_alt >= 0) ESP_LOGI("funk", "Funk-Thermometer: %s", hz::funk_text(z));
+            z_alt = z;
+            id(raumtemp).update();
+            id(feuchte).update();
+            id(status_senden).execute();
+          }
 
   # Winkelsensor AS5600 (ab 1.3.0, optional), alle 20 ms.
   # Ohne Sensor wird nur alle 5 s kurz am I2C-Bus nachgesehen – sonst passiert nichts,
@@ -813,6 +1086,8 @@ script:
 
   # Zentrale Entscheidung: welche Stufe gilt jetzt?
   # Reihenfolge: Boost > Urlaub > manuell > Wochenplan > unverändert
+  # basis_hs ist die Stufe von Hand bzw. aus dem Plan. Ab 1.8.0 überschreibt der Urlaub basis_hs
+  # nicht mehr: Im Modus Manuell gilt nach dem Urlaub wieder die zuletzt gewählte Stufe.
   - id: neu_berechnen
     then:
       - lambda: |-
@@ -826,15 +1101,18 @@ script:
             id(manuell) = false;
           }
 
-          if (!id(manuell)) {
-            if (id(urlaub_ende) != 0) {
-              id(basis_hs) = hz::hs_aus_stufe(id(cfg_urlaub_stufe).state);
-            } else if (id(zeitplan).state && zeit_ok) {
+          int ziel;                        // Stufe ohne Boost
+          if (id(urlaub_ende) != 0 && !id(manuell)) {
+            ziel = hz::hs_aus_stufe(id(cfg_urlaub_stufe).state);
+          } else {
+            if (!id(manuell) && id(urlaub_ende) == 0 && id(zeitplan).state && zeit_ok) {
               int l = hz::stufe_um(hz::wtag_mo0(now.day_of_week), now.hour * 60 + now.minute);
               if (l >= 0) id(basis_hs) = l;
             }
+            ziel = id(basis_hs);
           }
-          int neu = (id(boost_ende) != 0) ? hz::hs_aus_stufe(id(cfg_boost_stufe).state) : id(basis_hs);
+          id(ziel_hs) = hz::hs_begrenzen(ziel);
+          int neu = (id(boost_ende) != 0) ? hz::hs_aus_stufe(id(cfg_boost_stufe).state) : id(ziel_hs);
           neu = hz::hs_begrenzen(neu);
           const bool geaendert = (neu != id(stufe_hs));
           if (geaendert) {                 // neue Stufe: Handstellung bzw. Blockade gelten nicht mehr
@@ -949,18 +1227,22 @@ script:
           }
           // as: Winkelsensor (-2 aus, -1 ungeprüft, 0 fehlt, 1 ok, 2 kein Magnet, 3 schwach, 4 zu nah)
           // ak: Sensor kalibriert und benutzt, hd: Stellung von Hand, bl: Motor blockiert
-          char b[320];
+          // fk (ab 1.9.0): Funk-Thermometer 0 aus, 1 sucht, 2 ok, 3 kein Signal
+          const bool f_an = id(funk_sw).state;
+          const int fk = hz::funk_zustand(f_an, hz::mac_zahl(id(funk_mac).state) != 0,
+                                          hz::funk_frisch(f_an, id(funk_ms), millis()));
+          char b[340];
           snprintf(b, sizeof(b),
                    "{\"s\":%s,\"b\":%s,\"zp\":%d,\"ov\":%d,\"be\":%u,\"ue\":%u,\"t\":%u,\"h\":%d,\"hl\":%d,\"hf\":%d,"
-                   "\"tu\":%d,\"tm\":%d,\"nd\":\"%s\",\"nt\":\"%s\",\"ns\":%s,\"as\":%d,\"ak\":%d,\"hd\":%d,\"bl\":%d}",
-                   hz::hs_text(id(stufe_hs), false).c_str(), hz::hs_text(id(basis_hs), false).c_str(),
+                   "\"tu\":%d,\"tm\":%d,\"nd\":\"%s\",\"nt\":\"%s\",\"ns\":%s,\"as\":%d,\"ak\":%d,\"hd\":%d,\"bl\":%d,\"fk\":%d}",
+                   hz::hs_text(id(stufe_hs), false).c_str(), hz::hs_text(id(ziel_hs), false).c_str(),
                    id(zeitplan).state ? 1 : 0, id(manuell) ? 1 : 0,
                    (unsigned) id(boost_ende), (unsigned) id(urlaub_ende),
                    (unsigned) (zeit_ok ? now.timestamp : 0), id(homed) ? 1 : 0, id(homing_laeuft) ? 1 : 0,
                    id(homing_fehler) ? 1 : 0, id(tmc_status), id(testmodus).state ? 1 : 0, nd, nt,
                    ns >= 0 ? hz::hs_text(ns, false).c_str() : "-1",
                    id(as_sw).state ? id(as_status) : -2, id(as_aktiv) ? 1 : 0, id(hand_aktiv) ? 1 : 0,
-                   id(as_blockiert) ? 1 : 0);
+                   id(as_blockiert) ? 1 : 0, fk);
           id(status_ts).publish_state(b);
 
   # Motorstrom über UART einstellen, in mA (interne Referenz, R9 spielt keine Rolle mehr).
@@ -1285,15 +1567,23 @@ script:
             else if (id(testmodus).state) id(test_fahren).execute(k == 1 ? 10 : -10);   // Testmodus: ±10°
             else id(manuell_setzen).execute(id(stufe_hs) + (k == 1 ? 1 : -1));   // halbe Stufe
 
-          } else if (id(ui_mode) == 1) {            // Menü: 0 Zeitplan, 1 Boost, 2 Urlaub, 3 Referenz, 4 Info, 5 Exit
+          } else if (id(ui_mode) == 1) {            // Menü: 0 Modus, 1 Boost, 2 Urlaub, 3 Referenz, 4 Info, 5 Exit
             if (k == 1) id(menu_idx) = (id(menu_idx) + 5) % 6;
             else if (k == 2) id(menu_idx) = (id(menu_idx) + 1) % 6;
             else {
               switch (id(menu_idx)) {
-                case 0:
+                case 0:                                 // ab 1.8.0: Modus Wochenplan <-> Manuell
                   id(ui_mode) = 0;
-                  if (id(zeitplan).state) { id(zeitplan).turn_off(); id(zeige_hinweis).execute("Zeitplan AUS", ""); }
-                  else { id(zeitplan).turn_on(); id(zeige_hinweis).execute("Zeitplan EIN", ""); }
+                  if (id(zeitplan).state) {
+                    id(zeitplan).turn_off();
+                    id(zeige_hinweis).execute("Manueller Modus", "Stufe bleibt fest");
+                  } else {
+                    id(zeitplan).turn_on();               // neu_berechnen läuft dabei sofort
+                    if (id(urlaub_ende) == 0 && id(uhr).now().is_valid() && hz::hat_plan())
+                      id(zeige_hinweis).execute("Wochenplan", "Stufe " + hz::hs_text(id(ziel_hs)) + " laut Plan");
+                    else
+                      id(zeige_hinweis).execute("Wochenplan", "folgt dem Plan");
+                  }
                   break;
                 case 1:
                   id(ui_mode) = 0;
@@ -1329,8 +1619,8 @@ script:
             }
 
           } else if (id(ui_mode) == 3) {            // Info: +/- blättern, beide = zurück ins Menü
-            if (k == 1) id(info_seite) = (id(info_seite) + 4) % 5;
-            else if (k == 2) id(info_seite) = (id(info_seite) + 1) % 5;
+            if (k == 1) id(info_seite) = (id(info_seite) + 5) % 6;
+            else if (k == 2) id(info_seite) = (id(info_seite) + 1) % 6;
             else id(ui_mode) = 1;
 
           } else {                                  // Urlaub einstellen
@@ -1751,6 +2041,8 @@ datetime:
     web_server: {sorting_group_id: grp_einst, sorting_weight: 5}
 
 switch:
+  # Modus (ab 1.8.0 so benannt): an = Wochenplan, aus = Manuell. Der Name „Zeitplan“ bleibt,
+  # damit der gespeicherte Zustand (NVS) und alte Sicherungen weiter passen.
   - platform: template
     id: zeitplan
     name: "Zeitplan"
@@ -1879,6 +2171,30 @@ switch:
       - script.execute: test_ende
     web_server: {sorting_group_id: grp_test, sorting_weight: 1}
 
+  # Ab 1.9.0: Funk-Thermometer benutzen. Aus = kein Bluetooth-Scan, Temperatur vom Bedienteil.
+  - platform: template
+    id: funk_sw
+    name: "Funk-Thermometer"
+    icon: mdi:thermometer-bluetooth
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_on:
+      - esp32_ble_tracker.start_scan:
+          continuous: true
+      - lambda: |-
+          id(raumtemp).update();
+          id(feuchte).update();
+    on_turn_off:
+      - esp32_ble_tracker.stop_scan:
+      - lambda: |-
+          id(funk_such_t0) = 0;
+          id(funk_such_mac) = 0;
+          id(funk_such_rssi) = -999;
+          id(raumtemp).update();
+          id(feuchte).update();
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 30}
+
   # Ab 1.6.0: PLUS und MINUS am Bedienteil tauschen, ohne neu zu kompilieren.
   # An für Gehäuse v0.5 (Bedienplatine um 180° gedreht), aus für v0.4 und älter.
   - platform: template
@@ -1981,6 +2297,16 @@ button:
           id(status_senden).execute();
     web_server: {sorting_group_id: grp_test, sorting_weight: 9}
 
+  # Ab 1.9.0: Funk-Thermometer neu suchen (leert „Funk MAC“, die Suche startet beim nächsten Empfang)
+  - platform: template
+    name: "Funk neu suchen"
+    entity_category: config
+    on_press:
+      - text.set:
+          id: funk_mac
+          value: ""
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 32}
+
   - platform: restart
     name: "Neustart"
     entity_category: config
@@ -1989,6 +2315,38 @@ button:
 # Wochenplan: ein Text pro Tag, Format "06:00=5 08:30=2 17:00=5.5 22:30=1" (max. 6 Wechsel,
 # halbe Stufen mit Punkt: 5.5 = Stufe 5½)
 text:
+  # Ab 1.9.0: Bluetooth-Adresse des Funk-Thermometers, leer = automatisch suchen.
+  # Schreibweise egal (A4:C1:38:2B:54:0E, a4-c1-…, A4C1382B540E), wird als AA:BB:CC:DD:EE:FF gespeichert.
+  - platform: template
+    id: funk_mac
+    name: "Funk MAC"
+    entity_category: config
+    mode: text
+    max_length: 17
+    optimistic: true
+    restore_value: true
+    initial_value: ""
+    on_value:
+      - lambda: |-
+          const uint64_t m = hz::mac_zahl(x);
+          if (m != 0 && x != hz::mac_text(m)) {          // einheitlich schreiben
+            auto call = id(funk_mac).make_call();
+            call.set_value(hz::mac_text(m));
+            call.perform();
+            return;
+          }
+          id(funk_ms) = 0;                                // altes Gerät gilt nicht mehr
+          id(funk_temp) = NAN;
+          id(funk_feuchte) = NAN;
+          id(funk_akku) = -1;
+          id(funk_such_t0) = 0;
+          id(funk_such_mac) = 0;
+          id(funk_such_rssi) = -999;
+          if (m == 0 && !x.empty()) ESP_LOGW("funk", "Funk MAC „%s“ ungültig – suche automatisch", x.c_str());
+          id(raumtemp).update();                          // gleich wieder vom Bedienteil, bis das neue Gerät sendet
+          id(feuchte).update();
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 30}
+
   - platform: template
     id: plan_mo
     name: "Plan Mo"
@@ -2128,7 +2486,7 @@ display:
         it.print(0, 0, id(f_mini), "MENÜ");
         it.print(127, 0, id(f_mini), TextAlign::TOP_RIGHT, "+/- wählen");
         it.horizontal_line(0, 11, 128);
-        static const char *const punkte[6] = {"Zeitplan", "Boost 1 h", "Urlaub", "Referenzfahrt", "Info", "Exit"};
+        static const char *const punkte[6] = {"Modus", "Boost 1 h", "Urlaub", "Referenzfahrt", "Info", "Exit"};
         const int erste = id(menu_idx) > 4 ? id(menu_idx) - 4 : 0;   // 5 Zeilen sichtbar, Liste scrollt
         for (int i = erste; i < erste + 5 && i < 6; i++) {
           const int y = 13 + (i - erste) * 10;
@@ -2137,7 +2495,7 @@ display:
           const Color c = sel ? COLOR_OFF : COLOR_ON;
           it.print(3, y - 1, id(f_mini), c, punkte[i]);
           std::string r;
-          if (i == 0) r = id(zeitplan).state ? "EIN" : "AUS";
+          if (i == 0) r = id(zeitplan).state ? "Wochenplan" : "Manuell";
           else if (i == 1) r = (id(boost_ende) != 0) ? "aktiv" : "";
           else if (i == 2) r = (id(urlaub_ende) != 0) ? ("bis " + hz::fmt_datum(id(urlaub_ende), false)) : "AUS";
           if (i == 4) r = ">";
@@ -2146,11 +2504,11 @@ display:
         return;
       }
 
-      // ---------- Info (5 Seiten, +/- blättern) ----------
+      // ---------- Info (6 Seiten, +/- blättern) ----------
       if (id(ui_mode) == 3) {
-        static const char *const titel[5] = {"Netzwerk", "Firmware", "System", "Sensoren", "Winkel"};
+        static const char *const titel[6] = {"Netzwerk", "Firmware", "System", "Sensoren", "Winkel", "Funk"};
         const int s = id(info_seite);
-        it.printf(0, 0, id(f_mini), "INFO %d/5", s + 1);
+        it.printf(0, 0, id(f_mini), "INFO %d/6", s + 1);
         it.print(127, 0, id(f_mini), TextAlign::TOP_RIGHT, titel[s]);
         it.horizontal_line(0, 11, 128);
         auto zeile = [&](int n, const char *links, const std::string &rechts) {
@@ -2204,8 +2562,30 @@ display:
           zeile(1, "Feuchte", b);
           snprintf(b, sizeof(b), "%d", (int) ((id(richtung_inv).state ? 1 : -1) * id(knob).current_position));
           zeile(2, "Motor", std::string(b) + " ab 7");
-          zeile(3, "SHT40", id(raumtemp).has_state() && !std::isnan(id(raumtemp).state) ? "ok" : "fehlt");
+          zeile(3, "SHT40", id(temp_bt).has_state() && !std::isnan(id(temp_bt).state) ? "ok" : "fehlt");
           zeile(4, "DS18B20", id(ofentemp).has_state() && !std::isnan(id(ofentemp).state) ? "ok" : "fehlt");
+        } else if (s == 5) {
+          // Funk-Thermometer (ab 1.9.0)
+          const bool an = id(funk_sw).state;
+          const uint64_t mac = hz::mac_zahl(id(funk_mac).state);
+          const bool frisch = hz::funk_frisch(an, id(funk_ms), millis());
+          const int z = hz::funk_zustand(an, mac != 0, frisch);
+          zeile(0, "Zustand", z == hz::FUNK_SUCHT && id(funk_such_t0) != 0 ? std::string("gefunden...") : std::string(hz::funk_text(z)));
+          zeile(1, "Gerät", mac != 0 ? hz::mac_text(mac) : std::string("-"));
+          if (frisch && !std::isnan(id(funk_temp))) {
+            snprintf(b, sizeof(b), "%.1f°  %.0f %%", id(funk_temp), id(funk_feuchte));
+            for (char *q = b; *q; q++)
+              if (*q == '.') *q = ',';
+            zeile(2, "Werte", b);
+            snprintf(b, sizeof(b), "%d dBm", id(funk_rssi));
+            zeile(3, "Signal", b);
+          } else {
+            zeile(2, "Werte", "-");
+            zeile(3, "Signal", "-");
+          }
+          std::string r = id(funk_akku) >= 0 ? std::to_string(id(funk_akku)) + " %" : std::string("-");
+          if (id(funk_ms) != 0) r += ", " + hz::fmt_vor((millis() - id(funk_ms)) / 1000);
+          zeile(4, "Batterie", r);
         } else {
           // Winkelsensor AS5600
           zeile(0, "Sensor", id(as_sw).state ? std::string(hz::as_status_text(id(as_status))) : std::string("aus"));
@@ -2258,6 +2638,13 @@ display:
       if (!wlan) it.line(0, 0, 9, 9);
       if (zeit_ok) it.strftime(127, 0, id(f_mini), TextAlign::TOP_RIGHT, "%H:%M", now);
       else it.print(127, 0, id(f_mini), TextAlign::TOP_RIGHT, "--:--");
+      // ab 1.9.0: Funk-Thermometer eingerichtet, aber seit 10 min nichts gehört -> Wert vom Bedienteil
+      {
+        const bool f_an = id(funk_sw).state;
+        if (hz::funk_zustand(f_an, hz::mac_zahl(id(funk_mac).state) != 0, hz::funk_frisch(f_an, id(funk_ms), millis())) ==
+            hz::FUNK_WEG)
+          it.print(58, 0, id(f_mini), TextAlign::TOP_CENTER, "Thermometer?");
+      }
       it.horizontal_line(0, 11, 128);
 
       // ---------- Stufe gross (ab 1.4.0 mit ½ als Bruch, ohne Balken) ----------
@@ -2297,7 +2684,7 @@ display:
         it.filled_circle(5, 59, 3);
         it.filled_triangle(2, 58, 8, 58, 5, 52);
         it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "Boost bis %s", hz::fmt_zeit(id(boost_ende)).c_str());
-        it.printf(127, y, id(f_mini), TextAlign::BASELINE_RIGHT, "> %s", hz::hs_text(id(basis_hs)).c_str());
+        it.printf(127, y, id(f_mini), TextAlign::BASELINE_RIGHT, "> %s", hz::hs_text(id(ziel_hs)).c_str());
         return;
       }
       if (id(urlaub_ende) != 0) {                   // Koffer
@@ -2311,9 +2698,9 @@ display:
       it.circle(5, 57, 4);
       it.line(5, 57, 5, 54);
       it.line(5, 57, 7, 57);
-      if (!id(zeitplan).state) {
+      if (!id(zeitplan).state) {                  // Modus Manuell (ab 1.8.0 so beschriftet)
         it.line(0, 62, 10, 52);
-        it.print(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "Zeitplan aus");
+        it.print(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "Manueller Modus");
         return;
       }
       if (!zeit_ok) { it.print(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "Warte auf Uhrzeit"); return; }
@@ -2329,7 +2716,7 @@ display:
       snprintf(s2, sizeof(s2), "%s", hz::hs_text(ns).c_str());   // ns in Halbstufen: "5" oder "5,5"
       if (id(manuell)) {
         it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "%s > %s", z, s2);
-        it.print(127, y, id(f_mini), TextAlign::BASELINE_RIGHT, id(hand_aktiv) ? "von Hand" : "manuell");
+        it.print(127, y, id(f_mini), TextAlign::BASELINE_RIGHT, id(hand_aktiv) ? "von Hand" : "geändert");
       } else if (nv > 0) {
         it.printf(13, y, id(f_klein), TextAlign::BASELINE_LEFT, "%s > Stufe %s", z, s2);
       } else {

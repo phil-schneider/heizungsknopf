@@ -20,9 +20,14 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 > Die Maße passen genau zu einem Ofen. Wer nachbaut, muss sie am eigenen Ofen prüfen (siehe [Schritt 1](#schritt-1-prüfen-ob-der-eigene-ofen-passt)).
 
 > [!IMPORTANT]
+> **Neu (21. Dezember 2026): Funk-Thermometer – Firmware 1.9.0.**
+> Optional misst ein **ThermoPro TP357S** (Bluetooth-Thermo-Hygrometer, ca. 15 €) die Raumtemperatur irgendwo im Raum statt des Fühlers im Bedienteil direkt am warmen Ofen. Der ESP32-C3 hört die Bluetooth-Werbung des Thermometers nur mit; es braucht keine zusätzliche Hardware und kein Koppeln. Display, Weboberfläche und Verlauf zeigen dann die Werte des Thermometers. Details unter [Funk-Thermometer](#8-das-funk-thermometer-optional).
+> Ebenfalls neu seit 1.6.0: der **Verlauf** der letzten 14 Tage (1.7.0) und der **Modus Wochenplan / Manuell** (1.8.0), siehe [Versionen der Firmware](#versionen-der-firmware).
+
+> [!IMPORTANT]
 > **Neu (10. Dezember 2026): kleineres Bedienteil-Gehäuse v0.5 – Entwurf, noch nicht gedruckt.**
 > 76 × 90 × 28,4 mm statt 80,5 × 124 × 25,1 mm. Dafür ist die Bedienplatine um 180° gedreht, und das Display sitzt vor der RJ45-Buchse. Das Netzwerkkabel kommt oben heraus.
-> Es gibt einen **Probedruck** zum Anprobieren und das richtige Gehäuse, Dateien in [`3d-druck/stl/bedienteil_v05/`](3d-druck/stl/bedienteil_v05). Für v0.5 muss die Firmware die beiden Tasten tauschen (noch nicht umgesetzt). Details unter [Gehäuse v0.5](#gehäuse-v05-entwurf-kleiner-platine-gedreht).
+> Es gibt einen **Probedruck** zum Anprobieren und das richtige Gehäuse, Dateien in [`3d-druck/stl/bedienteil_v05/`](3d-druck/stl/bedienteil_v05). Für v0.5 tauscht die Firmware die beiden Tasten (ab 1.6.0 per Schalter „Tasten tauschen“). Details unter [Gehäuse v0.5](#gehäuse-v05-entwurf-kleiner-platine-gedreht).
 
 > [!IMPORTANT]
 > **Gehäuse des Bedienteils Version 0.4 (5. Dezember 2026).**
@@ -49,7 +54,8 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 | Winkelsensor AS5600 (optional) | 🔄 Druckteile v0.4b und Firmware fertig, Sensor bestellt, noch nicht eingebaut |
 | Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
-| Firmware | ✅ Version 1.6.0: Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten per Schalter tauschbar (für Bedienteil-Gehäuse v0.5), optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
+| Funk-Thermometer ThermoPro TP357S (optional) | 🔄 Firmware 1.9.0 fertig, Thermometer gekauft, noch nicht am Gerät getestet |
+| Firmware | ✅ Version 1.9.0: Funk-Thermometer (optional), Verlauf der letzten 14 Tage, Modus Wochenplan / Manuell, Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten per Schalter tauschbar (für Bedienteil-Gehäuse v0.5), optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
 | Zusammenbau | ✅ fertig |
 | Test der Hardware | ✅ alles funktioniert |
 
@@ -146,7 +152,7 @@ Falls das Diagramm nicht angezeigt wird, hier dasselbe als Skizze:
 | [`3d-druck/cad/`](3d-druck/cad) | `bedienteil_gehaeuse.py`, `bedienteil_gehaeuse_v05.py`, `motoraufsatz.py`, `motoraufsatz_sensor.py` | CadQuery-Skripte für Bedienteil-Gehäuse, Motoraufsatz (mit Kappe v0.4) und die Teile des Winkelsensors (prüfen auch auf Überschneidungen) |
 | [`montage/`](montage) | 11 Montagebilder (PNG) und alle zusammen als PDF | Wo welche Gewindeeinsätze, Schrauben und Gewindestifte hinkommen |
 | [`firmware/`](firmware) | `heizung.yaml`, `heizung_logik.h`, `heizung_ui.js`, `secrets.example.yaml` | Software für den ESP32 (ESPHome) |
-| [`firmware/test/`](firmware/test) | `as5600_sim.cpp`, `as5600_extract.py`, `mock_geraet.py`, `test_sicherung.py` | Simulation der Winkelsensor-Logik am PC (nimmt den Code direkt aus `heizung.yaml`); simuliertes Gerät und Browsertest für die Weboberfläche (Einstellungen sichern und laden) |
+| [`firmware/test/`](firmware/test) | `as5600_sim.cpp`, `as5600_extract.py`, `modus_test.cpp`, `modus_extract.py`, `funk_test.cpp`, `funk_extract.py`, `verlauf_test.cpp`, `mock_geraet.py`, `test_sicherung.py` | Tests am PC: Winkelsensor, Modus Wochenplan / Manuell und Funk-Thermometer (nehmen den Code direkt aus `heizung.yaml`), Verlauf; simuliertes Gerät und Browsertest für die Weboberfläche. Aufruf jeweils im Dateikopf |
 | [`bilder/`](bilder) | Vorschaubilder der Platinen und Druckteile | für diese Anleitung |
 
 Was die Dateiendungen bedeuten, steht unten unter [Begriffe kurz erklärt](#begriffe-kurz-erklärt).
@@ -364,7 +370,7 @@ Die Firmware ist mit **[ESPHome](https://esphome.io)** gebaut. ESPHome ist ein k
 Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 
 - `heizung.yaml`: die Hauptdatei (Pins, Motor, Sensoren, Display, Menü, Webseite)
-- `heizung_logik.h`: Wochenplan-Berechnung, Motorstrom, Stufenpositionen und die Rechnungen für den Winkelsensor
+- `heizung_logik.h`: Wochenplan-Berechnung, Motorstrom, Stufenpositionen, die Rechnungen für den Winkelsensor, den Verlauf und das Funk-Thermometer
 - `heizung_ui.js`: die eigene Weboberfläche
 
 **Was sie kann:**
@@ -372,16 +378,18 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Stufen 1 bis 7.** ✱ (nur Zündflamme) fährt die Firmware ab Version 1.1.1 nicht mehr an.
 - **Halbe Stufen (ab 1.4.0):** Neben 1 bis 7 auch 1½ bis 6½. Am Display steht das ½ als kleiner Bruch neben der Stufe, im Browser gibt es einen Regler in halben Schritten mit − und +. Die Tasten am Bedienteil schalten je eine halbe Stufe. Eine halbe Stufe ist die halbe „Schritte je Stufe“.
 - **Wochenplan:** pro Wochentag bis zu 6 Wechsel, eingetragen als Text, z. B. `06:00=5 08:30=2 17:00=5.5 22:30=1` (Uhrzeit = Stufe, halbe Stufen mit Punkt).
-- **Manuell übersteuern** mit + / − am Bedienteil oder im Browser. Das gilt bis zum nächsten Eintrag im Plan.
+- **Modus Wochenplan / Manuell (ab 1.8.0):** Im Modus **Wochenplan** gilt eine Stufe, die man mit + / − am Bedienteil oder im Browser wählt, bis zum nächsten Eintrag im Plan. Im Modus **Manuell** bleibt die gewählte Stufe, der Wochenplan verstellt nichts (auch nicht nach einem Urlaub). Umschalten am Bedienteil (Menü → „Modus“) oder im Browser (Karte „Modus“ über der Stufe).
 - **Boost:** für eine einstellbare Dauer auf eine einstellbare Stufe (im Browser auch „+30 Minuten“).
 - **Urlaub:** eine eigene, meist niedrige Stufe für eine Anzahl Tage; ab einer einstellbaren Uhrzeit am Rückkehrtag wird wieder normal geheizt.
-- **Menü am Bedienteil:** beide Tasten gleichzeitig halten. Es enthält Zeitplan ein/aus, Boost, Urlaub, Referenzfahrt und **Info**.
-- **Info-Seiten am Display** (Menü → Info, mit + / − blättern, beide Tasten = zurück): Netzwerk (IP, WLAN, Signal), Firmware (Version, Build-Zeit, ESPHome-Version), System (Laufzeit, letzter Neustart, Motortreiber, letzte Referenzfahrt, Uhrzeit), Sensoren und Winkel (Winkelsensor).
+- **Menü am Bedienteil:** beide Tasten gleichzeitig halten. Es enthält Modus (Wochenplan / Manuell), Boost, Urlaub, Referenzfahrt und **Info**.
+- **Info-Seiten am Display** (Menü → Info, mit + / − blättern, beide Tasten = zurück): Netzwerk (IP, WLAN, Signal), Firmware (Version, Build-Zeit, ESPHome-Version), System (Laufzeit, letzter Neustart, Motortreiber, letzte Referenzfahrt, Uhrzeit), Sensoren, Winkel (Winkelsensor) und ab 1.9.0 Funk (Funk-Thermometer).
 - **Display schonen:** Nach jeder Bedienung ist das Display 60 Sekunden hell, dann gedimmt und nach weiteren 4 Minuten aus. Wer es dauernd ablesen möchte, schaltet unter Einstellungen → Anzeige „Gedimmt anlassen“ ein: Im eingestellten Zeitfenster (z. B. 07:00 bis 22:00) bleibt es dann gedimmt an, ausserhalb geht es wie gewohnt aus. Die gedimmte Helligkeit ist einstellbar. Weil der Kontrast allein bei diesen Displays kaum sichtbar dimmt, verkürzt die Firmware ab 1.3.1 im gedimmten Zustand zusätzlich die Vorladezeit der Pixel („Vorladung gedimmt“, 1 bis 15, kleiner = dunkler, Standard 2). Flackert das Bild, den Wert erhöhen; 15 entspricht dem Verhalten bis 1.3.0. Ein OLED altert mit jeder Stunde, in der es leuchtet, und stehende Elemente wie die Trennlinien brennen mit der Zeit leicht ein. Gedimmt geht das deutlich langsamer. Ist das Display aus, weckt der erste Tastendruck es nur (die Stufe ändert sich nicht); ist es gedimmt an, wirkt schon der erste Druck.
 - **Display im Urlaub und um Planwechsel (ab 1.5.0):** Im Urlaub bleibt das Display ohne Bedienung aus, auch im Zeitfenster von „Gedimmt anlassen“ (Schalter „Im Urlaub aus“, Standard an). Eine Taste weckt es wie immer. Läuft der Wochenplan, ist das Display vor und nach jedem Wechsel im Plan gedimmt an, standardmässig 10 Minuten („Gedimmt an um Planwechsel“, 0 bis 60 Minuten, 0 = nie). Bei einem Wechsel um 06:00 also von 05:50 bis 06:10, auch wenn es sonst aus wäre. Beides unter **Einstellungen → Anzeige**.
 - **Einstellungen sichern (ab 1.4.1):** Unter **Einstellungen → Einstellungen sichern** lassen sich Wochenplan und alle Einstellungen als Datei speichern und wieder laden. Beim Laden setzt die Seite nur die Werte, die abweichen, und fragt vorher nach. Vor jedem Firmware-Update über die Weboberfläche sichert sie automatisch (als Datei und im Browser). Fehlen nach dem Neustart Werte, bietet sie „Wiederherstellen“ an. Nicht gesichert werden die aktuelle Stufe, laufender Boost oder Urlaub, der Testmodus und die Kalibrierung des Winkelsensors (die macht die nächste Referenzfahrt).
+- **Verlauf (ab 1.7.0):** Karte „Verlauf“ auf der Startseite mit den letzten 24 Stunden, 3, 7 oder 14 Tagen: Raumtemperatur (Stundenmittel), Stufe (jeder Wechsel minutengenau) und wie lange der Brenner lief. Antippen zeigt die Werte einer Stunde. Gespeichert wird im Gerät, höchstens einmal pro Stunde und bei jedem Stufenwechsel; Neustart und Update übersteht er. Braucht die Uhrzeit aus dem Internet.
+- **Funk-Thermometer (ab 1.9.0, optional):** siehe [Abschnitt 8](#8-das-funk-thermometer-optional). Ohne Thermometer ändert sich nichts.
 - **Versionsnummer:** steht in `heizung.yaml` unter `substitutions → version` und erscheint im Info-Menü und in der Weboberfläche unter Diagnose. Bei jeder Änderung hochzählen.
-- **Weboberfläche** mit Login, aufgeteilt in Bedienung, Wochenplan, Einstellungen und Diagnose. Sie zeigt auch Raumtemperatur, Luftfeuchte und (falls angeschlossen) die Ofentemperatur.
+- **Weboberfläche** mit Login, aufgeteilt in Bedienung, Wochenplan, Einstellungen und Diagnose. Sie zeigt auch Raumtemperatur, Luftfeuchte (vom Funk-Thermometer oder vom Bedienteil) und (falls angeschlossen) die Ofentemperatur.
 - **Uhrzeit** kommt automatisch aus dem Internet (Zeitzone Europe/Zurich, in `heizung.yaml` änderbar).
 - **Motor:** Der Knopf dreht sich Richtung 1 schwerer als Richtung 7. Deshalb fährt der Motor Richtung 1 langsamer („Tempo runter“, Standard 150 Schritte/s) als Richtung 7 („Tempo hoch“, 300 Schritte/s) und arbeitet im SpreadCycle-Modus (mehr Kraft, leises Summen; abschaltbar). Strom und Tempo stehen unter **Einstellungen → Motor**.
 - **Referenzfahrt:** Ohne Endschalter fährt der Motor gegen den festen Anschlag 7, weiter als der ganze Drehbereich, und rutscht dort durch (kurzes Rattern, gewollt). Danach kennt er die Position. Sie läuft beim Start, auf Wunsch täglich zu einer festen Uhrzeit und über das Menü. Der Ofen steht dabei für einige Sekunden auf 7. Mit Winkelsensor hält sie am Anschlag sofort an, und nach dem ersten Mal entfallen die Referenzfahrt beim Start und die tägliche Referenzfahrt.
@@ -407,6 +415,9 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 | **1.5.0** | 11.12.2026 | **Display im Urlaub aus:** Ohne Bedienung bleibt es im Urlaub aus, auch im Zeitfenster (Schalter „Im Urlaub aus“). **Display an um Planwechsel:** Bei laufendem Wochenplan ist es vor und nach jedem Wechsel gedimmt an (Standard ±10 Minuten, einstellbar 0–60). Beide Werte sind in der Sicherung enthalten. |
 | **1.5.1** | 14.12.2026 | **Tasten getauscht** für das Bedienteil-Gehäuse v0.5 (Bedienplatine um 180° gedreht): PLUS jetzt an GPIO8, MINUS an GPIO2. Die Pins stehen in `heizung.yaml` unter `substitutions` (`pin_plus`, `pin_minus`). Sonst unverändert. |
 | **1.6.0** | 15.12.2026 | **Schalter „Tasten tauschen“** (Einstellungen → Bedienteil): tauscht PLUS und MINUS ohne neu zu kompilieren. Standard an, passend zum Gehäuse v0.5; für Gehäuse v0.4 ausschalten. Die Pins im YAML sind wieder wie auf der Platine (GPIO2 PLUS, GPIO8 MINUS). Der Schalter ist in der Sicherung enthalten. |
+| **1.7.0** | 20.12.2026 | **Verlauf** der letzten 14 Tage auf der Startseite: Raumtemperatur je Stunde, jeder Stufenwechsel, Brennerzeit; Zeiträume 24 h / 3 / 7 / 14 Tage. Im hellen Design sind gewählte Knöpfe hell statt dunkelblau. (Kompiliert nicht mit ESPHome 2026.12, dafür 1.8.0 nehmen.) |
+| **1.8.0** | 20.12.2026 | **Modus Wochenplan / Manuell** deutlicher: Menüpunkt „Modus“ am Display, Karte „Modus“ im Web mit Erklärung. Im Modus Manuell verstellt der Plan nichts mehr, auch nicht während eines Urlaubs, und nach dem Urlaub kommt die zuletzt gewählte Stufe zurück. Kompiliert mit **ESPHome 2026.12** (Fehler „'hz' was not declared“ behoben). |
+| **1.9.0** | 21.12.2026 | **Funk-Thermometer ThermoPro TP357S** (optional, Bluetooth LE): Solange es sendet, kommen Raumtemperatur und Luftfeuchte von ihm, sonst vom Bedienteil. Sucht das Thermometer selbst oder nimmt eine eingetragene MAC. Neue Karte in den Einstellungen, Info-Seite 6 „Funk“, Hinweis „Thermometer?“ am Display, wenn es ausbleibt. Der SHT40 im Bedienteil heisst jetzt „Temperatur Bedienteil“. Sicherung mit 42 Werten. |
 
 **Beim Update beachten:**
 
@@ -419,6 +430,9 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 - **Auf 1.5.0:** nichts zu tun. Im Urlaub ist das Display jetzt ohne Bedienung aus, und mit Wochenplan ist es 10 Minuten vor und nach jedem Wechsel gedimmt an. Wer das nicht möchte, schaltet „Im Urlaub aus“ ab bzw. stellt „Gedimmt an um Planwechsel“ auf 0.
 - **Auf 1.5.1:** nur mit dem Bedienteil-Gehäuse v0.5. Wer noch ein Gehäuse v0.4 oder älter hat, trägt in `heizung.yaml` unter `substitutions` wieder `pin_plus: GPIO2` und `pin_minus: GPIO8` ein, sonst sind + und − vertauscht.
 - **Auf 1.6.0:** „Tasten tauschen“ ist zuerst an (richtig für Gehäuse v0.5). Wer noch ein Gehäuse v0.4 oder älter hat, schaltet es unter Einstellungen → Bedienteil aus.
+- **Auf 1.7.0 oder neuer:** nichts zu tun. Der Verlauf beginnt leer und füllt sich stündlich. Mit ESPHome 2026.12 oder neuer gleich 1.8.0 oder neuer nehmen.
+- **Auf 1.8.0:** nichts zu tun. Der Menüpunkt „Zeitplan“ heisst jetzt „Modus“; intern ist es weiter der Schalter „Zeitplan“, gespeicherter Zustand und alte Sicherungen passen.
+- **Auf 1.9.0:** nichts zu tun, solange kein Funk-Thermometer da ist (die Firmware sucht dann nur im Hintergrund; wer das nicht will, schaltet „Funk-Thermometer“ in den Einstellungen aus). Bluetooth macht die Firmware grösser: beim Kompilieren in der Zeile „Flash: …%“ nachsehen, ob sie noch passt.
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
 
@@ -443,6 +457,20 @@ Weil der Motor von ✱ bis 7 etwa 1,27 Umdrehungen macht, der Sensor aber nur 0�
 | **Einstellungen** | Web → Einstellungen → Winkelsensor: ein/aus, Hand-Erkennung mit Schwelle (Standard 4° am Knopf), Nachfahren ein/aus, Diagnosewerte. |
 
 Ohne angeschlossenen Sensor sieht die Firmware nur alle 5 s kurz am I2C-Bus nach und arbeitet sonst genau wie vorher. Grenze: Dreht man den Knopf bei **abgezogener** Kappe oder steckt die Kappe anders auf, stimmt die Kalibrierung nicht mehr – dann eine Referenzfahrt starten.
+
+### 8. Das Funk-Thermometer (optional)
+
+Der Fühler SHT40 sitzt im Bedienteil am Gitter direkt vor dem Ofen und misst dort eher die Wärme des Ofens als die des Raums. Ab Firmware 1.9.0 kann ein **ThermoPro TP357S** (auch andere Modelle TP35x/TP3xx) die Raumtemperatur liefern. Es sendet Temperatur, Luftfeuchte und Batteriestand alle paar Sekunden per Bluetooth LE. Der ESP32-C3 auf der Hauptplatine hat Bluetooth eingebaut und hört nur mit: kein Koppeln, keine zusätzliche Hardware, die ThermoPro-App funktioniert weiter.
+
+| Was | Wie |
+|---|---|
+| **Einrichten** | nichts zu tun: Ist keine MAC eingetragen, hört die Firmware 15 s zu und übernimmt das stärkste ThermoPro TP3xx in der Nähe. Am Display erscheint „Funk-Thermometer gefunden“. Ein bestimmtes Gerät trägt man unter **Einstellungen → Funk-Thermometer** mit seiner MAC ein (z. B. aus der App nRF Connect); „Neu suchen“ leert das Feld. |
+| **Welche Temperatur gilt?** | Solange in den letzten 10 Minuten ein Wert ankam, die des Thermometers – am Display, auf der Startseite und im Verlauf, ebenso die Luftfeuchte. Sonst wieder die des Bedienteils (mit „Temperatur-Korrektur Bedienteil“). |
+| **Ausfall** | Kommt 10 Minuten lang nichts, steht oben im Display „Thermometer?“ und im Web „(Bedienteil, Funk-Thermometer ohne Signal)“. |
+| **Info und Diagnose** | Info-Seite 6 „Funk“: Zustand, Gerät, Werte, Signal, Batterie und wann der letzte Wert kam. Dieselben Werte in den Einstellungen. |
+| **Ausschalten** | Schalter „Funk-Thermometer“: kein Bluetooth-Scan mehr, Temperatur vom Bedienteil wie bis 1.8.0. |
+
+Das Datenformat ist dasselbe wie in der ESPHome-Komponente `thermopro_ble`. Die Firmware dekodiert es selbst, damit sie das Thermometer ohne Neukompilieren findet. Der ESP32-C3 teilt seine Antenne zwischen WLAN und Bluetooth; wird die Weboberfläche spürbar träge, das Funk-Thermometer ausschalten.
 
 ---
 
@@ -492,6 +520,7 @@ Hersteller fertigen meist eine Mindestmenge (oft 5 Platinen), bestücken lassen 
 | JST-XH-Stecker 4-polig mit Crimpkontakten | 1 | für das Motorkabel |
 | Temperaturfühler DS18B20 mit Kabel + JST-XH 3-polig | 1 | optional |
 | Winkelsensor-Modul AS5600 (weiß, 23 × 23 mm, mit Magnet Ø 6 × 2,5 diametral) + JST-XH 4-polig | 1 | optional; 4 Adern (z. B. aus einem Rest Patchkabel) an J7 |
+| Funk-Thermometer ThermoPro TP357S (Bluetooth) | 1 | optional, ab Firmware 1.9.0; wird nicht angeschlossen, einfach in den Raum stellen |
 | Gewindeeinsätze M3 × 5,7 (z. B. ruthex), Bohrung 4,0 mm | 19 | werden mit dem Lötkolben eingeschmolzen |
 | Madenschrauben (Gewindestifte) M3 | 3 | 2 in der Kappe, 1 im Ritzel |
 | Zylinderschrauben M3 (DIN 912) | siehe unten | |
@@ -593,6 +622,7 @@ Die Bilder sind direkt aus den Druckdateien erzeugt. Farben: **gelb** = Gewindee
 5. Danach im Browser `http://heizung.local` öffnen. Klappt das nicht, die IP-Adresse des Geräts „heizung“ in der Geräteliste des Routers nachsehen. Unter **Einstellungen → Mechanik** die Werte abgleichen. Alle Positionen zählen in Schritten ab dem Anschlag 7 Richtung 1 (etwa 6,9 Schritte pro Grad am Knopf). Startwerte: Position Stufe 7 30, Schritte je Stufe 211, Grenze Richtung 1 1500. Erst Stufe 7 wählen und „Position Stufe 7“ nachstellen, bis die 7 auf der Marke steht, dann Stufe 1 wählen und „Schritte je Stufe“ nachstellen. Bleibt der Motor Richtung 1 hängen (Rattern), unter **Einstellungen → Motor** „Strom Fahren“ erhöhen oder „Tempo runter“ senken.
 6. Spätere Updates gehen über WLAN, ohne USB-Kabel: entweder mit `esphome run heizung.yaml` aus dem gleichen Netz, oder direkt im Browser in der Weboberfläche unter **Einstellungen → Firmware-Update**. Dort eine Datei im **OTA-Format** hochladen (im ESPHome Device Builder: „Install“ → „Manual download“ → „OTA format“, Datei `….ota.bin`). Das ist praktisch, wenn ESPHome nicht im selben Netz läuft wie die Heizung.
 7. **Nur mit Winkelsensor:** Modul mit dem Chip nach unten in den Sensorhalter legen, die vier Litzen (VCC, GND, SDA, SCL) an J7 anschließen und eine Referenzfahrt starten. Unter **Einstellungen → Winkelsensor** muss danach „ok“ stehen. Meldet er „kein Magnet“, stimmt der Abstand zwischen Magnet und Chip nicht (soll etwa 1,5 mm sein).
+8. **Nur mit Funk-Thermometer:** Batterie einlegen und das Thermometer in den Raum stellen, nicht direkt neben den Ofen. Nach spätestens etwa 20 Sekunden meldet das Display „Funk-Thermometer gefunden“. Unter **Einstellungen → Funk-Thermometer** steht dann „ok“ mit Temperatur und Signal.
 
 **Ohne Python, mit dem ESPHome Device Builder von Home Assistant:** Die drei Dateien aus `firmware/` nach `/config/esphome/` kopieren und die Zeilen aus `secrets.example.yaml` unter „Secrets“ an die bestehende Datei anhängen (die Namen beginnen mit `heizung_` und kollidieren nicht mit anderen Geräten). Beim Gerät „Install“ → „Manual download“ → **„Factory format“** wählen. Die `.bin`-Datei dann am PC mit Chrome oder Edge auf [web.esphome.io](https://web.esphome.io) per USB aufspielen („Connect“ → „Install“).
 
@@ -624,6 +654,8 @@ Noch offen:
 - **Feinabgleich im Alltag:** Position Stufe 7 und die Schritte je Stufe an den Markierungen nachstellen, falls eine Stufe nicht genau getroffen wird.
 - **Kappe v0.4 drucken** und aufsetzen.
 - **Display-Verhalten von 1.5.0 im Alltag prüfen:** Ist das Display im Urlaub aus und um die Planwechsel gedimmt an? Ist gedimmt um die Wechsel hell genug, oder soll es dort hell sein?
+- **Funk-Thermometer testen (Firmware 1.9.0):** Passt die Firmware mit Bluetooth noch in den Speicher („Flash: …%“ beim Kompilieren)? Wird das TP357S gefunden, und bleibt das WLAN stabil? Am PC getestet ist nur die Logik ([`firmware/test/funk_test.cpp`](firmware/test/funk_test.cpp)).
+- **Firmware 1.7.0 bis 1.9.0 am Gerät prüfen:** Füllt sich der Verlauf stündlich? Funktioniert das Umschalten Wochenplan / Manuell am Display?
 - **Winkelsensor einbauen und testen:** Firmware 1.3.0 ist fertig, aber noch nicht mit Sensor am Ofen getestet (der Sensor ist bestellt). Die Logik ist am PC simuliert ([`firmware/test/`](firmware/test)). Kompiliert und am Ofen erprobt ist 1.3.0 noch nicht.
 
 ---

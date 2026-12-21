@@ -1,4 +1,4 @@
-// Heizungs-Knopf – reine Logik (Wochenplan, Datum/Zeit-Helfer, TMC2209-Datagramme, Winkelsensor AS5600)
+// Heizungs-Knopf – reine Logik (Wochenplan, Datum/Zeit-Helfer, TMC2209-Datagramme, Winkelsensor AS5600, Verlauf)
 // Wird von heizung.yaml eingebunden. Keine ESPHome-Abhängigkeiten, damit testbar.
 #pragma once
 #include <cmath>
@@ -441,6 +441,258 @@ inline const char *neustart_grund() {
 #else
   return neustart_text(0);
 #endif
+}
+
+
+// ---------- Verlauf (ab 1.7.0) ----------
+// 14 Tage: je Stunde Ø Raumtemperatur und Brennerminuten, dazu jeder Stufenwechsel mit Uhrzeit.
+// VerlaufStd und VerlaufEv liegen im NVS (ab 1.8.0 als statische Variablen im Minutentakt von heizung.yaml
+// mit eigenem Preference-Schlüssel, vorher als globals). Sie ändern sich nur einmal pro Stunde bzw. bei
+// einem Stufenwechsel; ESPHome schreibt dann spätestens nach flash_write_interval (60 s) und beim
+// geordneten Neustart (Update). Verloren geht höchstens die laufende Stunde.
+static const int VL_STD = 14 * 24;                 // Stunden im Ring
+static const int VL_EV = 200;                      // Stufenwechsel (ca. 14 pro Tag)
+static const int16_t VL_LEER = -32768;             // keine Temperatur in dieser Stunde
+static const uint8_t VL_BLEER = 255;               // keine Brennerminuten (Gerät war aus)
+static const uint32_t VL_EPOCH_MIN = 1735689600u / 60;   // 01.01.2025 in Unix-Minuten
+
+struct VerlaufStd {
+  uint32_t letzte;            // Stundennummer (Unix-Zeit / 3600) des neuesten Eintrags, 0 = leer
+  int16_t temp[VL_STD];       // Ø Temperatur × 10, Index = Stunde % VL_STD
+  uint8_t bren[VL_STD];       // Minuten mit Brenner an
+};
+struct VerlaufEv {
+  uint16_t n;
+  uint16_t frei;
+  uint32_t e[VL_EV];          // (Minuten seit VL_EPOCH_MIN) << 4 | Halbstufe, ältester zuerst
+};
+struct VerlaufAkku {          // laufende Stunde, nur im RAM
+  uint32_t stunde;
+  float summe;
+  uint16_t n_temp, n_min, bren_min;
+};
+
+inline void vl_ablegen(VerlaufStd &v, uint32_t stunde, int16_t t10, uint8_t bmin) {
+  if (stunde == 0) return;
+  if (v.letzte != 0 && stunde < v.letzte) return;                  // Uhr zurückgesprungen: ignorieren
+  if (v.letzte == 0 || stunde >= v.letzte + VL_STD) {             // leer oder alles zu alt
+    for (int i = 0; i < VL_STD; i++) { v.temp[i] = VL_LEER; v.bren[i] = VL_BLEER; }
+  } else {
+    for (uint32_t s = v.letzte + 1; s < stunde; s++) { v.temp[s % VL_STD] = VL_LEER; v.bren[s % VL_STD] = VL_BLEER; }
+  }
+  v.temp[stunde % VL_STD] = t10;
+  v.bren[stunde % VL_STD] = bmin;
+  v.letzte = stunde;
+}
+
+// Jede Minute aufrufen. Gibt true zurück, wenn eine Stunde abgeschlossen und abgelegt wurde.
+inline bool vl_minute(VerlaufStd &v, VerlaufAkku &a, uint32_t jetzt, float temp, bool temp_ok, bool brenner) {
+  const uint32_t stunde = jetzt / 3600;
+  bool neu = false;
+  if (a.stunde != stunde) {
+    if (a.stunde != 0 && a.n_min > 0) {
+      const int16_t t10 = a.n_temp ? (int16_t) lroundf(a.summe / a.n_temp * 10.0f) : VL_LEER;
+      vl_ablegen(v, a.stunde, t10, (uint8_t) (a.bren_min > 60 ? 60 : a.bren_min));
+      neu = true;
+    }
+    a = VerlaufAkku{};
+    a.stunde = stunde;
+  }
+  a.n_min++;
+  if (temp_ok && !std::isnan(temp)) { a.summe += temp; a.n_temp++; }
+  if (brenner) a.bren_min++;
+  return neu;
+}
+
+inline void vl_ev_weg(VerlaufEv &v) {               // ältesten Eintrag entfernen
+  if (!v.n) return;
+  memmove(v.e, v.e + 1, (v.n - 1) * sizeof(uint32_t));
+  v.n--;
+}
+// Stufe merken, wenn sie sich geändert hat. true = neuer Eintrag.
+inline bool vl_stufe(VerlaufEv &v, uint32_t jetzt, int hs) {
+  if (v.n > VL_EV) v.n = 0;                                      // unbrauchbare Daten
+  const uint32_t jetzt_min = jetzt / 60;
+  if (jetzt_min < VL_EPOCH_MIN) return false;
+  const uint32_t m = jetzt_min - VL_EPOCH_MIN;
+  hs &= 15;
+  if (v.n && (int) (v.e[v.n - 1] & 15) == hs) return false;
+  if (v.n && (v.e[v.n - 1] >> 4) == m) {                         // in derselben Minute: ersetzen
+    v.e[v.n - 1] = (m << 4) | hs;
+    if (v.n >= 2 && (int) (v.e[v.n - 2] & 15) == hs) v.n--;      // war nur ein kurzes Hin und Her
+    return true;
+  }
+  // älter als 14 Tage weg; der letzte Eintrag davor bleibt (Stufe am Anfang des Fensters)
+  const uint32_t grenze = m > (uint32_t) VL_STD * 60 ? m - (uint32_t) VL_STD * 60 : 0;
+  while (v.n >= 2 && (v.e[1] >> 4) <= grenze) vl_ev_weg(v);
+  if (v.n >= VL_EV) vl_ev_weg(v);
+  v.e[v.n++] = (m << 4) | hs;
+  return true;
+}
+
+// Text für die Weboberfläche, kompakt, weil ESPHome ein Ereignis über 5120 Bytes verwirft und der
+// Text darin zweimal steht (value und state):   V2;<erste Stunde>;<Stunden>;<Wechsel>
+//  - Zeichen aus VL_ABC (64 Zeichen, je 6 Bit)
+//  - Stunden: lückenlos ab <erste Stunde> (Unix-Zeit / 3600), je 3 Zeichen: 2 Zeichen Temperatur
+//    (Wert = T × 10 + 200, 4095 = keine Daten), 1 Zeichen Brennerminuten (0 … 60, 63 = keine Daten).
+//    Am Ende die laufende Stunde (vorläufig, Brenner hochgerechnet).
+//  - Wechsel: je 4 Zeichen: 3 Zeichen Minuten ab <erste Stunde> × 60 (früher = 0), 1 Zeichen Halbstufe.
+// 14 Tage voll: 1008 + höchstens 800 Zeichen.
+static const char VL_ABC[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+inline std::string vl_text(const VerlaufStd &v, const VerlaufEv &ev, const VerlaufAkku &a) {
+  uint32_t erste = 0, ende = 0;                                   // [erste, ende) aus dem Ring
+  if (v.letzte) {
+    const uint32_t von = v.letzte >= (uint32_t) VL_STD - 1 ? v.letzte - VL_STD + 1 : 1;
+    for (uint32_t s = von; s <= v.letzte; s++)
+      if (v.temp[s % VL_STD] != VL_LEER || v.bren[s % VL_STD] != VL_BLEER) { erste = s; break; }
+    if (erste) ende = v.letzte + 1;
+  }
+  const bool akku = a.stunde && a.n_min > 0 && (!v.letzte || a.stunde > v.letzte);
+  if (akku) {
+    if (!erste) erste = a.stunde;
+    if (a.stunde - erste >= (uint32_t) VL_STD) erste = a.stunde - VL_STD + 1;
+  }
+  const uint32_t bis = akku ? a.stunde + 1 : ende;
+  if (!erste && ev.n && ev.n <= VL_EV) erste = ((ev.e[0] >> 4) + VL_EPOCH_MIN) / 60;   // nur Wechsel
+  std::string out;
+  out.reserve(24 + (bis > erste ? (bis - erste) * 3 : 0) + ev.n * 4);
+  char z[24];
+  snprintf(z, sizeof(z), "V2;%lu;", (unsigned long) erste);
+  out += z;
+  for (uint32_t s = erste; erste && s < bis; s++) {
+    int tt = VL_LEER, bb = VL_BLEER;
+    if (akku && s == a.stunde) {
+      if (a.n_temp) tt = (int) lroundf(a.summe / a.n_temp * 10.0f);
+      bb = (int) lroundf(a.bren_min * 60.0f / a.n_min);
+    } else if (s < ende && s + VL_STD > v.letzte) {
+      tt = v.temp[s % VL_STD]; bb = v.bren[s % VL_STD];
+    }
+    int w = 4095;                                                 // keine Daten
+    if (tt != VL_LEER) w = tt + 200 < 0 ? 0 : (tt + 200 > 4094 ? 4094 : tt + 200);
+    const int bm = bb == VL_BLEER ? 63 : (bb > 60 ? 60 : bb);
+    out += VL_ABC[w >> 6]; out += VL_ABC[w & 63]; out += VL_ABC[bm];
+  }
+  out += ';';
+  const uint32_t basis = erste * 60;                               // Unix-Minuten
+  for (int i = 0; i < ev.n && i < VL_EV; i++) {
+    const uint32_t um = (ev.e[i] >> 4) + VL_EPOCH_MIN;
+    uint32_t m = um > basis ? um - basis : 0;
+    if (m > 262143) m = 262143;
+    out += VL_ABC[(m >> 12) & 63]; out += VL_ABC[(m >> 6) & 63]; out += VL_ABC[m & 63];
+    out += VL_ABC[ev.e[i] & 15];
+  }
+  return out;
+}
+
+// ---------- Funk-Thermometer ThermoPro TP357S / TP35x (ab 1.9.0) ----------
+// Das Thermometer sendet seine Werte alle paar Sekunden in der Bluetooth-Werbung (kein Koppeln nötig).
+// Format wie ESPHome thermopro_ble (parse_tp3) und die Home-Assistant-Bibliothek thermopro-ble:
+// Datensatz = Firmenkennung der Herstellerdaten (2 Byte, niedriges Byte zuerst) + Nutzdaten;
+//   Byte 1–2  Temperatur × 10, int16 little endian (Byte 1 = hohes Byte der Firmenkennung!)
+//   Byte 3    Luftfeuchte in %
+//   Byte 4    Bits 0–1 Batterie: 0 = schwach (1 %), 1 = halb (50 %), 2 = voll (100 %), 3 = unbekannt
+//   Byte 1–3 alle 0xFF = kein Messwert. Mindestens 6 Byte.
+// Gerätename beginnt mit „TP3“ (z. B. „TP357S (2B54)“).
+static const uint32_t FUNK_ALT_MS = 10UL * 60UL * 1000UL;   // so lange gilt der letzte Funkwert
+static const uint32_t FUNK_SUCHE_MS = 15000;                // Suche: so lange das stärkste Gerät sammeln
+
+inline bool tp_name_passt(const char *name) { return name && strncmp(name, "TP3", 3) == 0; }
+
+// firma = Firmenkennung (uuid16 der Herstellerdaten), p/n = Nutzdaten.
+// temp/feuchte NAN bei „kein Messwert“, akku -1 = unbekannt. false = Datensatz passt nicht.
+inline bool tp_lesen(uint16_t firma, const uint8_t *p, size_t n, float &temp, float &feuchte, int &akku) {
+  temp = NAN;
+  feuchte = NAN;
+  akku = -1;
+  if (n + 2 < 6 || n + 2 > 24) return false;
+  uint8_t d[24];
+  d[0] = (uint8_t) (firma & 0xFF);
+  d[1] = (uint8_t) (firma >> 8);
+  memcpy(d + 2, p, n);
+  if (d[1] != 0xFF || d[2] != 0xFF || d[3] != 0xFF) {
+    temp = (float) (int16_t) (d[1] | (d[2] << 8)) * 0.1f;
+    feuchte = (float) d[3];
+  }
+  static const int AKKU[4] = {1, 50, 100, -1};
+  akku = AKKU[d[4] & 3];
+  return true;
+}
+
+// Plausibel für einen Raum? (schützt vor fremden Geräten mit ähnlichem Namen)
+inline bool tp_plausibel(float temp, float feuchte) {
+  return !std::isnan(temp) && temp > -30.0f && temp < 70.0f && feuchte >= 0.0f && feuchte <= 100.0f;
+}
+
+// MAC als Zahl (wie ESPBTDevice::address_uint64: erstes Byte der Schreibweise = höchstwertig) <-> Text
+inline std::string mac_text(uint64_t m) {
+  char b[18];
+  snprintf(b, sizeof(b), "%02X:%02X:%02X:%02X:%02X:%02X", (unsigned) (m >> 40) & 0xFF, (unsigned) (m >> 32) & 0xFF,
+           (unsigned) (m >> 24) & 0xFF, (unsigned) (m >> 16) & 0xFF, (unsigned) (m >> 8) & 0xFF, (unsigned) m & 0xFF);
+  return std::string(b);
+}
+// Eingabe wie „a4:c1:38:2b:54:0e“, „A4-C1-38-2B-54-0E“ oder „A4C1382B540E“ -> Zahl; 0 = leer/ungültig
+inline uint64_t mac_zahl(const std::string &s) {
+  uint64_t m = 0;
+  int ziffern = 0;
+  for (char c : s) {
+    int v;
+    if (c >= '0' && c <= '9') v = c - '0';
+    else if (c >= 'a' && c <= 'f') v = c - 'a' + 10;
+    else if (c >= 'A' && c <= 'F') v = c - 'A' + 10;
+    else if (c == ':' || c == '-' || c == ' ') continue;
+    else return 0;
+    if (++ziffern > 12) return 0;
+    m = (m << 4) | (uint64_t) v;
+  }
+  return ziffern == 12 ? m : 0;
+}
+
+// Zustand für Status-JSON und Anzeige
+static const int FUNK_AUS = 0;        // Schalter „Funk-Thermometer“ aus
+static const int FUNK_SUCHT = 1;      // keine MAC eingetragen: sucht ein TP3xx in der Nähe
+static const int FUNK_OK = 2;         // Werte kommen an
+static const int FUNK_WEG = 3;        // MAC bekannt, aber seit FUNK_ALT_MS nichts gehört (oder noch nie)
+inline const char *funk_text(int z) {
+  switch (z) {
+    case FUNK_AUS: return "aus";
+    case FUNK_SUCHT: return "sucht";
+    case FUNK_OK: return "ok";
+    case FUNK_WEG: return "kein Signal";
+    default: return "?";
+  }
+}
+
+// Gilt der letzte Funkwert noch? zuletzt = millis() des Empfangs (0 = nie). Überlauf von millis() ist egal.
+inline bool funk_frisch(bool an, uint32_t zuletzt, uint32_t jetzt) {
+  return an && zuletzt != 0 && (uint32_t) (jetzt - zuletzt) < FUNK_ALT_MS;
+}
+inline int funk_zustand(bool an, bool mac_bekannt, bool frisch) {
+  if (!an) return FUNK_AUS;
+  if (!mac_bekannt) return FUNK_SUCHT;
+  return frisch ? FUNK_OK : FUNK_WEG;
+}
+
+// Sekunden -> „vor 8 s“, „vor 14 min“, „vor 3 h“, „vor 2 T“
+inline std::string fmt_vor(uint32_t sek) {
+  char b[20];
+  if (sek < 60) snprintf(b, sizeof(b), "vor %u s", (unsigned) sek);
+  else if (sek < 3600) snprintf(b, sizeof(b), "vor %u min", (unsigned) (sek / 60));
+  else if (sek < 86400) snprintf(b, sizeof(b), "vor %u h", (unsigned) (sek / 3600));
+  else snprintf(b, sizeof(b), "vor %u T", (unsigned) (sek / 86400));
+  return std::string(b);
+}
+
+// Text für die Weboberfläche
+inline std::string funk_zustand_text(int z, uint32_t zuletzt, uint32_t jetzt, bool such_fund) {
+  switch (z) {
+    case FUNK_AUS: return "aus";
+    case FUNK_SUCHT: return such_fund ? "gefunden, prüfe weitere …" : "sucht …";
+    case FUNK_OK: return "ok, letzter Wert " + fmt_vor((jetzt - zuletzt) / 1000);
+    case FUNK_WEG:
+      return zuletzt != 0 ? "kein Signal, letzter Wert " + fmt_vor((jetzt - zuletzt) / 1000)
+                          : "kein Signal seit dem Start";
+    default: return "?";
+  }
 }
 
 }  // namespace hz

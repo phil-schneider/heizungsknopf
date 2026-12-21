@@ -33,10 +33,17 @@ def default_state():
                  "Hand erkennen": True, "Schrittverlust korrigieren": True, "Display gedimmt an": False,
                  "Display aus im Urlaub": True,                         # ab 1.5.0
                  "Tasten tauschen": True,                               # ab 1.6.0
+                 "Funk-Thermometer": True,                              # ab 1.9.0
                  "Testmodus": False, "Richtung umkehren": False, "SpreadCycle": True}.items():
         s["switch/" + k] = v
     s["sensor/Raumtemperatur"] = 21.4
-    s["text_sensor/Firmware"] = "1.6.0 (15.12.2026 08:00)"
+    s["text/Funk MAC"] = ""                                             # ab 1.9.0: leer = sucht
+    s["text_sensor/Funk Zustand"] = "sucht …"
+    s["sensor/Temperatur Bedienteil"] = 24.6
+    s["text_sensor/Firmware"] = "1.9.0 (20.12.2026 23:00)"
+    # ab 1.7.0: Verlauf (Format siehe hz::vl_text); zwei Stunden mit 20,5 / 21,0 °C, ein Wechsel auf Stufe 3
+    h = int(time.time()) // 3600 - 2
+    s["text_sensor/Verlauf"] = "V2;%d;GVeGao;AAAG" % h
     return s
 
 
@@ -62,10 +69,21 @@ def ev(id_, v):
     return d
 
 
+def funk_zustand():          # ab 1.9.0: 0 aus, 1 sucht, 2 ok (3 = kein Signal über /_funk)
+    if not STATE["switch/Funk-Thermometer"]:
+        return 0
+    if not STATE["text/Funk MAC"]:
+        return 1
+    return FUNK_WEG[0] and 3 or 2
+
+
+FUNK_WEG = [False]
+
+
 def status_json():
-    return json.dumps({"s": STATE["number/Stufe"], "b": STATE["number/Stufe"], "zp": 1 if STATE["switch/Zeitplan"] else 0,
+    return json.dumps({"fk": funk_zustand(), "s": STATE["number/Stufe"], "b": STATE["number/Stufe"], "zp": 1 if STATE["switch/Zeitplan"] else 0,
                        "ov": 0, "be": 0, "ue": 0, "t": int(time.time()), "h": 1, "hl": 0, "hf": 0, "tu": 1, "tm": 0,
-                       "nd": "", "nt": "17:00", "ns": 5, "as": 0, "ak": 0, "hd": 0, "bl": 0})
+                       "nd": "", "nt": "17:00" if STATE["switch/Zeitplan"] else "", "ns": 5 if STATE["switch/Zeitplan"] else -1, "as": 0, "ak": 0, "hd": 0, "bl": 0})
 
 
 def push(d):
@@ -144,6 +162,10 @@ class H(BaseHTTPRequestHandler):
         p = urllib.parse.urlparse(self.path)
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n) if n else b""
+        if p.path == "/_funk_weg":                # Test: Funk-Thermometer ohne Signal
+            FUNK_WEG[0] = True
+            push({"id": "text_sensor/Status", "value": status_json(), "state": status_json()})
+            return self.send(200, "ok")
         if p.path == "/_reset":
             reboot(True)
             return self.send(200, "ok")
@@ -158,7 +180,7 @@ class H(BaseHTTPRequestHandler):
         if len(parts) != 3:
             return self.send(404, "bad")
         dom, name, meth = parts
-        q = urllib.parse.parse_qs(p.query)
+        q = urllib.parse.parse_qs(p.query, keep_blank_values=True)
         val = q.get("value", [None])[0]
         id_ = dom + "/" + name
         LOG.append({"id": id_, "m": meth, "v": val})
@@ -175,6 +197,8 @@ class H(BaseHTTPRequestHandler):
         elif dom == "text":
             STATE[id_] = val
         push(ev(id_, STATE[id_]))
+        if id_ in ("switch/Zeitplan", "number/Stufe", "switch/Funk-Thermometer", "text/Funk MAC"):   # wie das Gerät
+            push(ev("text_sensor/Status", status_json()))
         self.send(200, "")
 
 

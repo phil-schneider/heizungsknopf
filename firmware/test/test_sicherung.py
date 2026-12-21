@@ -1,5 +1,5 @@
-"""Test der Weboberfläche (ab 1.4.1, angepasst an 1.6.0): Einstellungen sichern/laden und Sicherung vor dem
-Firmware-Update.
+"""Test der Weboberfläche (ab 1.4.1, angepasst an 1.9.0): Einstellungen sichern/laden, Sicherung vor dem
+Firmware-Update, (ab 1.7.0) Karte Verlauf, (ab 1.8.0) Karte Modus und (ab 1.9.0) Funk-Thermometer.
 
 Braucht Python mit Playwright und Chromium (pip install playwright; playwright install chromium).
   1. Simuliertes Gerät starten:  python3 mock_geraet.py ../heizung_ui.js 8765
@@ -13,8 +13,8 @@ from playwright.sync_api import sync_playwright
 B = "http://127.0.0.1:8765"
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "test_ausgabe")
 os.makedirs(OUT, exist_ok=True)
-ANZAHL = 40          # Werte in der Sicherung (1.4.1: 37, ab 1.5.0 dazu Display aus im Urlaub, Display um Wechsel,
-                     # ab 1.6.0 Tasten tauschen)
+ANZAHL = 42          # Werte in der Sicherung (1.4.1: 37, ab 1.5.0 dazu Display aus im Urlaub, Display um Wechsel,
+                     # ab 1.6.0 Tasten tauschen, ab 1.9.0 Funk-Thermometer und Funk MAC)
 
 
 def req(path, method="GET", data=None):
@@ -52,6 +52,8 @@ with sync_playwright() as p:
 
     pg.goto(B + "/")
     pg.wait_for_timeout(1500)
+    # ab 1.9.0: ohne MAC sucht das Gerät, der Untertitel nennt die Quelle der Raumtemperatur
+    pruefe("Funk-Thermometer wird gesucht" in pg.inner_text(".sub"), "Funk: Untertitel nennt die Suche: " + pg.inner_text(".sub"))
 
     # Eigene Einstellungen wie im Betrieb (über REST, wie die Oberfläche es tut)
     req("/text/Plan%20Mo/set?value=" + urllib.parse.quote("05:45=4.5 08:00=2 18:00=5 23:00=1"), "POST")
@@ -65,6 +67,20 @@ with sync_playwright() as p:
     req("/switch/Display%20aus%20im%20Urlaub/turn_off", "POST")         # ab 1.5.0
     req("/switch/Tasten%20tauschen/turn_off", "POST")                   # ab 1.6.0
     pg.wait_for_timeout(800)
+    # ab 1.9.0: MAC über das Eingabefeld in den Einstellungen (klein geschrieben, wie man sie abtippt)
+    pg.click("text=Einstellungen")
+    pg.wait_for_timeout(300)
+    feld = pg.locator("input[data-x='Funk MAC']")
+    pruefe(feld.count() == 1 and feld.get_attribute("placeholder") == "automatisch", "Funk: Feld „Gerät (MAC)“ mit Platzhalter")
+    pruefe(pg.locator("button[data-v='Funk-Thermometer']").count() == 1 and pg.locator("button[data-v='Funk neu suchen']").count() == 1,
+           "Funk: Schalter und „Neu suchen“ in den Einstellungen")
+    feld.fill("a4:c1:38:2b:54:0e")
+    feld.press("Enter")
+    pg.wait_for_timeout(500)
+    pruefe(st()["text/Funk MAC"] == "a4:c1:38:2b:54:0e", "Funk: Eingabe wird gesendet (das Gerät schreibt sie dann gross)")
+    req("/switch/Funk-Thermometer/turn_off", "POST")
+    pg.click("a[data-a=zurueck]")
+    pg.wait_for_timeout(500)
     eigen = st()
 
     # 1) Export
@@ -83,8 +99,12 @@ with sync_playwright() as p:
     pruefe(b["werte"].get("number/Display um Wechsel") == 15 and b["werte"].get("switch/Display aus im Urlaub") is False,
            "Neue Display-Werte (1.5.0) im Export")
     pruefe(b["werte"].get("switch/Tasten tauschen") is False, "Tasten tauschen (1.6.0) im Export")
+    pruefe(b["werte"].get("switch/Zeitplan") is True, "Modus (Schalter Zeitplan) im Export")
+    pruefe(b["werte"].get("text/Funk MAC") == "a4:c1:38:2b:54:0e" and b["werte"].get("switch/Funk-Thermometer") is False,
+           "Funk-Thermometer und MAC (1.9.0) im Export")
     pruefe("number/Stufe" not in b["werte"] and "switch/Testmodus" not in b["werte"], "Stufe/Testmodus nicht im Export")
-    pruefe(b["firmware"].startswith("1.6.0"), "Firmware im Export")
+    pruefe(b["firmware"].startswith("1.9.0"), "Firmware im Export")
+    pruefe(not any("Verlauf" in k for k in b["werte"]), "Verlauf (1.7.0) nicht im Export")
     pg.wait_for_timeout(300)
     pg.screenshot(path=OUT + "/einst_sicherung.png", full_page=True)
     anz = pg.locator("input[data-n='Display um Wechsel']")
@@ -103,7 +123,7 @@ with sync_playwright() as p:
     unterschied = [k for k in b["werte"] if str(s[k]) != str(eigen[k])]
     pruefe(not unterschied, "Import stellt alles wieder her " + str(unterschied))
     neu = log()[n_log:]
-    pruefe(len(neu) == 10, "Import sendet nur geänderte Werte (%d Anfragen)" % len(neu))
+    pruefe(len(neu) == 12, "Import sendet nur geänderte Werte (%d Anfragen)" % len(neu))
     pruefe(any("ändern sich" in d for d in dialoge), "Rückfrage vor dem Laden")
     pruefe(not any(x.get("id") == "button/Referenzfahrt" for x in neu), "keine Referenzfahrt ohne Richtungswechsel")
 
@@ -169,6 +189,65 @@ with sync_playwright() as p:
     pg.click("a[data-a=zurueck]")
     pg.wait_for_timeout(300)
     pg.screenshot(path=OUT + "/start.png")
+
+    # ab 1.7.0: Verlauf (Mock: zwei Stunden 20,5 / 21,0 °C, Brenner 30 / 40 min, Stufe 3)
+    k = pg.locator("#hz-verlauf")
+    pruefe(k.count() == 1, "Karte Verlauf auf der Startseite")
+    pruefe("20,8°" in k.inner_text() and "1 h 10" in k.inner_text(), "Verlauf: Ø 20,8° und Brenner 1 h 10 aus den Daten")
+    pg.click("#hz-verlauf button[data-a=vt][data-v='3']")
+    pg.wait_for_timeout(200)
+    pruefe("an" in (pg.get_attribute("#hz-verlauf button[data-v='3']", "class") or ""), "Verlauf: Umschalten auf 3 Tage")
+    pg.locator("#hz-verlauf .vsvg").scroll_into_view_if_needed()
+    bb = pg.locator("#hz-verlauf .vsvg").bounding_box()
+    pg.mouse.click(bb["x"] + bb["width"] - 8, bb["y"] + 50)
+    pg.wait_for_timeout(200)
+    tip = pg.locator("#hz-verlauf .vtip")
+    pruefe(tip.count() == 1 and "Stufe 3" in tip.inner_text(), "Verlauf: Antippen zeigt Werte der Stunde")
+    pg.click("#hz-verlauf .vleg")
+    pg.wait_for_timeout(200)
+    pruefe(pg.locator("#hz-verlauf .vtip").count() == 0, "Verlauf: Antippen daneben schliesst die Werte")
+    pruefe(pg.evaluate("localStorage.getItem('hz-verlauf-tage')") == "3", "Verlauf: Zeitraum wird im Browser gemerkt")
+
+    # ab 1.8.0: Karte Modus (Wochenplan / Manuell) über der Stufe; schaltet den Schalter „Zeitplan“
+    pg.evaluate("scrollTo(0, 0)")
+    karten = pg.locator("#hz > .k .kt").all_inner_texts()
+    titel = [t.split("\n")[0] for t in karten]
+    pruefe("Modus" in titel and "Stufe" in titel and titel.index("Modus") + 1 == titel.index("Stufe"), "Modus: Karte direkt über der Stufe " + str(titel[:5]))
+    pruefe("Betrieb" not in titel, "Modus: alte Karte „Betrieb“ entfernt")
+    pruefe("✓ Wochenplan" in pg.inner_text("#hz") and "bis zum nächsten Wechsel" in pg.inner_text("#hz"), "Modus: Wochenplan gewählt, mit Erklärung")
+    n_log = len(log())
+    pg.click("button[data-a=zp][data-v='0']")
+    pg.wait_for_timeout(600)
+    neu = log()[n_log:]
+    pruefe([(x["id"], x["m"]) for x in neu] == [("switch/Zeitplan", "turn_off")], "Modus: Manuell schaltet „Zeitplan“ aus " + str(neu))
+    t = pg.inner_text("#hz")
+    pruefe("✓ Manuell" in t and "Der Wochenplan ruht" in t, "Modus: Manuell gewählt, mit Erklärung")
+    pruefe(pg.inner_text(".sub").startswith("Manueller Modus"), "Modus: Untertitel „Manueller Modus“")
+    pruefe("Manueller Modus" in pg.inner_text(".oled .of"), "Modus: Display-Nachbildung zeigt „Manueller Modus“")
+    pruefe("ruht" in pg.inner_text("#hz .k:has(.tag) .kt"), "Modus: Wochenplan-Karte zeigt „ruht“")
+    pg.screenshot(path=OUT + "/modus_manuell.png")
+    n_log = len(log())
+    pg.click("button[data-a=zp][data-v='0']")
+    pg.wait_for_timeout(400)
+    pruefe(len(log()) == n_log, "Modus: nochmal Manuell antippen sendet nichts")
+    pg.click("button[data-a=zp][data-v='1']")
+    pg.wait_for_timeout(600)
+    neu = log()[n_log:]
+    pruefe([(x["id"], x["m"]) for x in neu] == [("switch/Zeitplan", "turn_on")], "Modus: Wochenplan schaltet „Zeitplan“ ein")
+    pruefe("✓ Wochenplan" in pg.inner_text("#hz") and pg.inner_text(".sub").startswith("Wochenplan aktiv"), "Modus: zurück auf Wochenplan")
+    # ab 1.9.0: Funk-Thermometer ohne Signal -> Untertitel und Display-Nachbildung
+    req("/switch/Funk-Thermometer/turn_on", "POST")
+    req("/_funk_weg", "POST")
+    pg.wait_for_timeout(600)
+    pruefe("Bedienteil, Funk-Thermometer ohne Signal" in pg.inner_text(".sub"), "Funk: Untertitel bei fehlendem Signal: " + pg.inner_text(".sub"))
+    pruefe("Thermometer?" in pg.inner_text(".oled .ok"), "Funk: Display-Nachbildung zeigt „Thermometer?“")
+    pg.screenshot(path=OUT + "/funk_weg.png")
+    pg.click("text=Einstellungen")
+    pg.wait_for_timeout(300)
+    pg.locator("text=Funk-Thermometer (ThermoPro TP357S)").scroll_into_view_if_needed()
+    pg.wait_for_timeout(200)
+    pg.screenshot(path=OUT + "/einst_funk.png")
+    pg.click("a[data-a=zurueck]")
     pruefe(not js_fehler, "keine JS-Fehler " + str(js_fehler))
     br.close()
 
