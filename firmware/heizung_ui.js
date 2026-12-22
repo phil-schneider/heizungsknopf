@@ -495,7 +495,7 @@
     ['Bedienteil'],                                                                               // ab 1.6.0
     ['Tasten tauschen (an für Gehäuse v0.5, aus für v0.4)', 'switch', 'Tasten tauschen'],
     ['Funk-Thermometer (ThermoPro TP357S)'],                                                      // ab 1.9.0
-    ['Funk-Thermometer benutzen', 'switch', 'Funk-Thermometer'],
+    ['Funk-Thermometer benutzen (schaltet Bluetooth ein)', 'switch', 'Funk-Thermometer'],
     ['Zustand', 'info', 'text_sensor/Funk Zustand'],
     ['Gerät (MAC, leer = automatisch suchen)', 'text', 'Funk MAC', 'automatisch'],
     ['Temperatur', 'info', 'sensor/Funk Temperatur'],
@@ -503,7 +503,7 @@
     ['Signal', 'info', 'sensor/Funk Signal'],
     ['Batterie', 'info', 'sensor/Funk Batterie'],
     ['Anderes Thermometer suchen', 'button', 'Funk neu suchen', 'Neu suchen'],
-    ['Solange das Thermometer sendet, zeigen Display, Startseite und Verlauf seine Werte. Kommt 10 Minuten lang nichts, gilt wieder der Fühler im Bedienteil (mit der Temperatur-Korrektur), das Display zeigt dann oben „Thermometer?“. Die Suche nimmt das stärkste ThermoPro TP3xx in der Nähe; ein anderes Gerät kann man mit seiner MAC eintragen.', 'txt'],
+    ['Ab Werk ist das Funk-Thermometer aus; dann ist Bluetooth ganz abgeschaltet. Solange das Thermometer sendet, zeigen Display, Startseite und Verlauf seine Werte. Kommt 10 Minuten lang nichts, gilt wieder der Fühler im Bedienteil (mit der Temperatur-Korrektur), das Display zeigt dann oben „Thermometer?“. Die Suche nimmt das stärkste ThermoPro TP3xx in der Nähe; ein anderes Gerät kann man mit seiner MAC eintragen.', 'txt'],
     ['Mechanik (Schritte ab Anschlag 7)'],
     ['Position Stufe 7', 'number', 'Position Stufe 7', 0, 1000, 1],
     ['Schritte je Stufe (7 → 1)', 'number', 'Schritte je Stufe', 10, 1000, 1],

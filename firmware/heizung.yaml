@@ -78,7 +78,9 @@
 #   - Gerät: Text „Funk MAC“ (Web → Einstellungen → Funk-Thermometer). Leer = automatisch suchen:
 #     Die Firmware hört 15 s lang zu und übernimmt das stärkste TP3xx in der Nähe. „Funk neu suchen“
 #     leert das Feld. Die MAC kann auch von Hand eingetragen werden (z. B. aus nRF Connect).
-#   - Schalter „Funk-Thermometer“ aus: kein Bluetooth-Scan, Temperatur wieder vom Bedienteil.
+#   - Schalter „Funk-Thermometer“ (ab 1.10.1 Standard aus): schaltet Bluetooth ganz ein bzw. aus
+#     (Bluetooth-Stack mit ble.enable / ble.disable, nicht nur die Suche). Aus = kein Funk, Temperatur
+#     wieder vom Bedienteil. Der Zustand bleibt über Neustarts erhalten.
 #   - Info-Seite 6 „Funk“: Zustand, Gerät, Werte, Signal, Batterie, letzter Empfang.
 #
 #  SICHERN (ab 1.4.1, nur Weboberfläche): Einstellungen → „Einstellungen sichern“ speichert
@@ -111,7 +113,7 @@
 
 substitutions:
   name: heizung
-  version: "1.10.0"       # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.10.1"       # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
   speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
   homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
@@ -130,11 +132,11 @@ esphome:
     priority: -100
     then:
       - script.execute: plan_laden
-      - if:                                 # ab 1.9.0: ohne Funk-Thermometer kein Bluetooth-Scan
+      - if:                                 # ab 1.10.1: Bluetooth nur einschalten, wenn gewünscht
           condition:
-            switch.is_off: funk_sw
+            switch.is_on: funk_sw
           then:
-            - esp32_ble_tracker.stop_scan:
+            - ble.enable:
       - delay: 3s
       - script.execute: wake_display
       - if:
@@ -160,6 +162,12 @@ logger:
 # (gleiches Format wie ESPHome thermopro_ble). Aktiver Scan, damit auch ein Name aus der
 # Scan-Antwort ankommt (ESPHome-Standard).
 # ---------------------------------------------------------------------
+# Ab 1.10.1 startet Bluetooth nicht von selbst: Der Schalter „Funk-Thermometer“ schaltet den ganzen
+# Bluetooth-Stack ein (ble.enable) und aus (ble.disable). Nach dem Einschalten startet die Suche von selbst.
+esp32_ble:
+  id: ble
+  enable_on_boot: false
+
 esp32_ble_tracker:
   id: ble_scan
   scan_parameters:
@@ -2195,22 +2203,22 @@ switch:
       - script.execute: test_ende
     web_server: {sorting_group_id: grp_test, sorting_weight: 1}
 
-  # Ab 1.9.0: Funk-Thermometer benutzen. Aus = kein Bluetooth-Scan, Temperatur vom Bedienteil.
+  # Ab 1.9.0: Funk-Thermometer benutzen. Ab 1.10.1 schaltet er Bluetooth ganz ein und aus und ist
+  # ab Werk aus. Aus = kein Bluetooth, Temperatur vom Bedienteil.
   - platform: template
     id: funk_sw
     name: "Funk-Thermometer"
     icon: mdi:thermometer-bluetooth
     entity_category: config
     optimistic: true
-    restore_mode: RESTORE_DEFAULT_ON
+    restore_mode: RESTORE_DEFAULT_OFF
     on_turn_on:
-      - esp32_ble_tracker.start_scan:
-          continuous: true
+      - ble.enable:                        # die Suche startet danach von selbst (Dauer-Scan)
       - lambda: |-
           id(raumtemp).update();
           id(feuchte).update();
     on_turn_off:
-      - esp32_ble_tracker.stop_scan:
+      - ble.disable:
       - lambda: |-
           id(funk_such_t0) = 0;
           id(funk_such_mac) = 0;

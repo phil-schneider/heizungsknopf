@@ -53,7 +53,11 @@ with sync_playwright() as p:
 
     pg.goto(B + "/")
     pg.wait_for_timeout(1500)
+    # ab 1.10.1: Funk-Thermometer ab Werk aus -> kein Hinweis im Untertitel
+    pruefe("Funk-Thermometer" not in pg.inner_text(".sub"), "Funk: ab Werk aus, kein Hinweis: " + pg.inner_text(".sub"))
     # ab 1.9.0: ohne MAC sucht das Gerät, der Untertitel nennt die Quelle der Raumtemperatur
+    req("/switch/Funk-Thermometer/turn_on", "POST")
+    pg.wait_for_timeout(500)
     pruefe("Funk-Thermometer wird gesucht" in pg.inner_text(".sub"), "Funk: Untertitel nennt die Suche: " + pg.inner_text(".sub"))
 
     # Eigene Einstellungen wie im Betrieb (über REST, wie die Oberfläche es tut)
@@ -79,7 +83,8 @@ with sync_playwright() as p:
     feld.press("Enter")
     pg.wait_for_timeout(500)
     pruefe(st()["text/Funk MAC"] == "a4:c1:38:2b:54:0e", "Funk: Eingabe wird gesendet (das Gerät schreibt sie dann gross)")
-    req("/switch/Funk-Thermometer/turn_off", "POST")
+    # ab 1.10.1: Schalter ab Werk aus; eingeschaltet weicht er davon ab und muss in die Sicherung
+    req("/switch/Funk-Thermometer/turn_on", "POST")
     pg.click("a[data-a=zurueck]")
     pg.wait_for_timeout(500)
     eigen = st()
@@ -101,7 +106,7 @@ with sync_playwright() as p:
            "Neue Display-Werte (1.5.0) im Export")
     pruefe(b["werte"].get("switch/Tasten tauschen") is False, "Tasten tauschen (1.6.0) im Export")
     pruefe(b["werte"].get("switch/Zeitplan") is True, "Modus (Schalter Zeitplan) im Export")
-    pruefe(b["werte"].get("text/Funk MAC") == "a4:c1:38:2b:54:0e" and b["werte"].get("switch/Funk-Thermometer") is False,
+    pruefe(b["werte"].get("text/Funk MAC") == "a4:c1:38:2b:54:0e" and b["werte"].get("switch/Funk-Thermometer") is True,
            "Funk-Thermometer und MAC (1.9.0) im Export")
     pruefe("number/Stufe" not in b["werte"] and "switch/Testmodus" not in b["werte"], "Stufe/Testmodus nicht im Export")
     pruefe(b["firmware"].startswith("1.9.0"), "Firmware im Export")

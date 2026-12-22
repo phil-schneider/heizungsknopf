@@ -55,7 +55,7 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 | Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
 | Funk-Thermometer ThermoPro TP357S (optional) | 🔄 Firmware 1.9.0 fertig, Thermometer gekauft, noch nicht am Gerät getestet |
-| Firmware | ✅ Version 1.10.0: Planeintrag „Manuell“ im Wochenplan, Funk-Thermometer (optional), Verlauf der letzten 14 Tage, Modus Wochenplan / Manuell, Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten per Schalter tauschbar (für Bedienteil-Gehäuse v0.5), optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
+| Firmware | ✅ Version 1.10.1: Planeintrag „Manuell“ im Wochenplan, Funk-Thermometer (optional), Verlauf der letzten 14 Tage, Modus Wochenplan / Manuell, Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten per Schalter tauschbar (für Bedienteil-Gehäuse v0.5), optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
 | Zusammenbau | ✅ fertig |
 | Test der Hardware | ✅ alles funktioniert |
 
@@ -420,6 +420,7 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 | **1.8.0** | 20.12.2026 | **Modus Wochenplan / Manuell** deutlicher: Menüpunkt „Modus“ am Display, Karte „Modus“ im Web mit Erklärung. Im Modus Manuell verstellt der Plan nichts mehr, auch nicht während eines Urlaubs, und nach dem Urlaub kommt die zuletzt gewählte Stufe zurück. Kompiliert mit **ESPHome 2026.12** (Fehler „'hz' was not declared“ behoben). |
 | **1.9.0** | 21.12.2026 | **Funk-Thermometer ThermoPro TP357S** (optional, Bluetooth LE): Solange es sendet, kommen Raumtemperatur und Luftfeuchte von ihm, sonst vom Bedienteil. Sucht das Thermometer selbst oder nimmt eine eingetragene MAC. Neue Karte in den Einstellungen, Info-Seite 6 „Funk“, Hinweis „Thermometer?“ am Display, wenn es ausbleibt. Der SHT40 im Bedienteil heisst jetzt „Temperatur Bedienteil“. Sicherung mit 42 Werten. |
 | **1.10.0** | 22.12.2026 | **Planeintrag „Manuell“:** Ein Wechsel im Wochenplan kann „Manuell“ sein (`17:00=M`); bis zum nächsten Wechsel mit Stufe verstellt der Plan nichts, Tasten und Drehen von Hand gelten bis dorthin. Im Web je Wechsel eine Taste „M“, der Abschnitt ist in der Tagesleiste gestreift; Display-Fusszeile „> Manuell“ bzw. rechts „manuell“. Enthält 1.9.0. |
+| **1.10.1** | 22.12.2026 | Der Schalter **„Funk-Thermometer“ schaltet Bluetooth ganz ein und aus** (vorher nur die Suche) und ist **ab Werk aus**. Ohne Funk-Thermometer läuft Bluetooth also gar nicht. |
 
 **Beim Update beachten:**
 
@@ -434,7 +435,8 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 - **Auf 1.6.0:** „Tasten tauschen“ ist zuerst an (richtig für Gehäuse v0.5). Wer noch ein Gehäuse v0.4 oder älter hat, schaltet es unter Einstellungen → Bedienteil aus.
 - **Auf 1.7.0 oder neuer:** nichts zu tun. Der Verlauf beginnt leer und füllt sich stündlich. Mit ESPHome 2026.12 oder neuer gleich 1.8.0 oder neuer nehmen.
 - **Auf 1.8.0:** nichts zu tun. Der Menüpunkt „Zeitplan“ heisst jetzt „Modus“; intern ist es weiter der Schalter „Zeitplan“, gespeicherter Zustand und alte Sicherungen passen.
-- **Auf 1.9.0:** nichts zu tun, solange kein Funk-Thermometer da ist (die Firmware sucht dann nur im Hintergrund; wer das nicht will, schaltet „Funk-Thermometer“ in den Einstellungen aus). Bluetooth macht die Firmware grösser: beim Kompilieren in der Zeile „Flash: …%“ nachsehen, ob sie noch passt.
+- **Auf 1.9.0:** nichts zu tun, solange kein Funk-Thermometer da ist (die Firmware sucht dann nur im Hintergrund; wer das nicht will, schaltet „Funk-Thermometer“ in den Einstellungen aus, oder gleich 1.10.1 nehmen, dort ist es ab Werk aus). Bluetooth macht die Firmware grösser: beim Kompilieren in der Zeile „Flash: …%“ nachsehen, ob sie noch passt.
+- **Auf 1.10.1:** Das Funk-Thermometer ist ab Werk aus. Wer es nutzen will, schaltet es unter Einstellungen → Funk-Thermometer ein. War es mit 1.9.0 oder 1.10.0 schon eingeschaltet, bleibt es an.
 - **Auf 1.10.0:** nichts zu tun, bestehende Wochenpläne bleiben gleich. Eine Sicherung mit „M“ im Plan lässt sich in älteren Firmware-Versionen nicht sinnvoll laden.
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
@@ -467,11 +469,12 @@ Der Fühler SHT40 sitzt im Bedienteil am Gitter direkt vor dem Ofen und misst do
 
 | Was | Wie |
 |---|---|
-| **Einrichten** | nichts zu tun: Ist keine MAC eingetragen, hört die Firmware 15 s zu und übernimmt das stärkste ThermoPro TP3xx in der Nähe. Am Display erscheint „Funk-Thermometer gefunden“. Ein bestimmtes Gerät trägt man unter **Einstellungen → Funk-Thermometer** mit seiner MAC ein (z. B. aus der App nRF Connect); „Neu suchen“ leert das Feld. |
+| **Einschalten** | ab Firmware 1.10.1 ist das Funk-Thermometer ab Werk aus, Bluetooth ist dann ganz abgeschaltet. Unter **Einstellungen → Funk-Thermometer** den Schalter „Funk-Thermometer benutzen“ einschalten. |
+| **Einrichten** | danach nichts weiter zu tun: Ist keine MAC eingetragen, hört die Firmware 15 s zu und übernimmt das stärkste ThermoPro TP3xx in der Nähe. Am Display erscheint „Funk-Thermometer gefunden“. Ein bestimmtes Gerät trägt man unter **Einstellungen → Funk-Thermometer** mit seiner MAC ein (z. B. aus der App nRF Connect); „Neu suchen“ leert das Feld. |
 | **Welche Temperatur gilt?** | Solange in den letzten 10 Minuten ein Wert ankam, die des Thermometers – am Display, auf der Startseite und im Verlauf, ebenso die Luftfeuchte. Sonst wieder die des Bedienteils (mit „Temperatur-Korrektur Bedienteil“). |
 | **Ausfall** | Kommt 10 Minuten lang nichts, steht oben im Display „Thermometer?“ und im Web „(Bedienteil, Funk-Thermometer ohne Signal)“. |
 | **Info und Diagnose** | Info-Seite 6 „Funk“: Zustand, Gerät, Werte, Signal, Batterie und wann der letzte Wert kam. Dieselben Werte in den Einstellungen. |
-| **Ausschalten** | Schalter „Funk-Thermometer“: kein Bluetooth-Scan mehr, Temperatur vom Bedienteil wie bis 1.8.0. |
+| **Ausschalten** | Schalter „Funk-Thermometer“ aus: Bluetooth ist ganz abgeschaltet (ab 1.10.1; bei 1.9.0 und 1.10.0 stoppte nur die Suche), Temperatur vom Bedienteil wie bis 1.8.0. Der Zustand bleibt über Neustarts erhalten. |
 
 Das Datenformat ist dasselbe wie in der ESPHome-Komponente `thermopro_ble`. Die Firmware dekodiert es selbst, damit sie das Thermometer ohne Neukompilieren findet. Der ESP32-C3 teilt seine Antenne zwischen WLAN und Bluetooth; wird die Weboberfläche spürbar träge, das Funk-Thermometer ausschalten.
 
@@ -625,7 +628,7 @@ Die Bilder sind direkt aus den Druckdateien erzeugt. Farben: **gelb** = Gewindee
 5. Danach im Browser `http://heizung.local` öffnen. Klappt das nicht, die IP-Adresse des Geräts „heizung“ in der Geräteliste des Routers nachsehen. Unter **Einstellungen → Mechanik** die Werte abgleichen. Alle Positionen zählen in Schritten ab dem Anschlag 7 Richtung 1 (etwa 6,9 Schritte pro Grad am Knopf). Startwerte: Position Stufe 7 30, Schritte je Stufe 211, Grenze Richtung 1 1500. Erst Stufe 7 wählen und „Position Stufe 7“ nachstellen, bis die 7 auf der Marke steht, dann Stufe 1 wählen und „Schritte je Stufe“ nachstellen. Bleibt der Motor Richtung 1 hängen (Rattern), unter **Einstellungen → Motor** „Strom Fahren“ erhöhen oder „Tempo runter“ senken.
 6. Spätere Updates gehen über WLAN, ohne USB-Kabel: entweder mit `esphome run heizung.yaml` aus dem gleichen Netz, oder direkt im Browser in der Weboberfläche unter **Einstellungen → Firmware-Update**. Dort eine Datei im **OTA-Format** hochladen (im ESPHome Device Builder: „Install“ → „Manual download“ → „OTA format“, Datei `….ota.bin`). Das ist praktisch, wenn ESPHome nicht im selben Netz läuft wie die Heizung.
 7. **Nur mit Winkelsensor:** Modul mit dem Chip nach unten in den Sensorhalter legen, die vier Litzen (VCC, GND, SDA, SCL) an J7 anschließen und eine Referenzfahrt starten. Unter **Einstellungen → Winkelsensor** muss danach „ok“ stehen. Meldet er „kein Magnet“, stimmt der Abstand zwischen Magnet und Chip nicht (soll etwa 1,5 mm sein).
-8. **Nur mit Funk-Thermometer:** Batterie einlegen und das Thermometer in den Raum stellen, nicht direkt neben den Ofen. Nach spätestens etwa 20 Sekunden meldet das Display „Funk-Thermometer gefunden“. Unter **Einstellungen → Funk-Thermometer** steht dann „ok“ mit Temperatur und Signal.
+8. **Nur mit Funk-Thermometer:** Batterie einlegen und das Thermometer in den Raum stellen, nicht direkt neben den Ofen. Unter **Einstellungen → Funk-Thermometer** den Schalter „Funk-Thermometer benutzen“ einschalten (ab Werk aus). Nach spätestens etwa 20 Sekunden meldet das Display „Funk-Thermometer gefunden“. Unter **Einstellungen → Funk-Thermometer** steht dann „ok“ mit Temperatur und Signal.
 
 **Ohne Python, mit dem ESPHome Device Builder von Home Assistant:** Die drei Dateien aus `firmware/` nach `/config/esphome/` kopieren und die Zeilen aus `secrets.example.yaml` unter „Secrets“ an die bestehende Datei anhängen (die Namen beginnen mit `heizung_` und kollidieren nicht mit anderen Geräten). Beim Gerät „Install“ → „Manual download“ → **„Factory format“** wählen. Die `.bin`-Datei dann am PC mit Chrome oder Edge auf [web.esphome.io](https://web.esphome.io) per USB aufspielen („Connect“ → „Install“).
 

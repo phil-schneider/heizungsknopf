@@ -34,7 +34,7 @@ def default_state():
                  "Hand erkennen": True, "Schrittverlust korrigieren": True, "Display gedimmt an": False,
                  "Display aus im Urlaub": True,                         # ab 1.5.0
                  "Tasten tauschen": True,                               # ab 1.6.0
-                 "Funk-Thermometer": True,                              # ab 1.9.0
+                 "Funk-Thermometer": False,                             # ab 1.9.0, ab 1.10.1 ab Werk aus
                  "Testmodus": False, "Richtung umkehren": False, "SpreadCycle": True}.items():
         s["switch/" + k] = v
     s["sensor/Raumtemperatur"] = 21.4
