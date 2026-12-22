@@ -25,7 +25,8 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 > Ebenfalls neu seit 1.6.0: der **Verlauf** der letzten 14 Tage (1.7.0), der **Modus Wochenplan / Manuell** (1.8.0) und ein Planeintrag **„Manuell“** im Wochenplan (1.10.0, 22. Dezember 2026), siehe [Versionen der Firmware](#versionen-der-firmware).
 
 > [!IMPORTANT]
-> **Neu (10. Dezember 2026): kleineres Bedienteil-Gehäuse v0.5 – Entwurf, noch nicht gedruckt.**
+> **Neu (10. Dezember 2026): kleineres Bedienteil-Gehäuse v0.5 – Entwurf, Probedruck gemacht.**
+> Stand v0.5b (14. Dezember 2026): Nach dem Probedruck sitzt das Sichtfenster 2 mm höher.
 > 76 × 90 × 28,4 mm statt 80,5 × 124 × 25,1 mm. Dafür ist die Bedienplatine um 180° gedreht, und das Display sitzt vor der RJ45-Buchse. Das Netzwerkkabel kommt oben heraus.
 > Es gibt einen **Probedruck** zum Anprobieren und das richtige Gehäuse, Dateien in [`3d-druck/stl/bedienteil_v05/`](3d-druck/stl/bedienteil_v05). Für v0.5 tauscht die Firmware die beiden Tasten (ab 1.6.0 per Schalter „Tasten tauschen“). Details unter [Gehäuse v0.5](#gehäuse-v05-entwurf-kleiner-platine-gedreht).
 
@@ -50,7 +51,7 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 |---|---|
 | Idee und Messungen am Ofen | ✅ fertig |
 | Platinen (Hauptplatine, Bedienteil) | ✅ geliefert, bestückt und in Betrieb |
-| Gehäuse und Motoraufsatz (3D-Druck) | ✅ geliefert und montiert; **Bedienteil-Gehäuse v0.4** (Taster und Sichtfenster korrigiert) und **Kappe v0.4** (mit Skala) liegen bereit und werden noch gedruckt; **Bedienteil-Gehäuse v0.5** (kleiner) als Entwurf mit Probedruck |
+| Gehäuse und Motoraufsatz (3D-Druck) | ✅ geliefert und montiert; **Bedienteil-Gehäuse v0.4** (Taster und Sichtfenster korrigiert) und **Kappe v0.4** (mit Skala) liegen bereit und werden noch gedruckt; **Bedienteil-Gehäuse v0.5b** (kleiner) als Entwurf, Fenster nach dem Probedruck korrigiert |
 | Winkelsensor AS5600 (optional) | 🔄 Druckteile v0.4b und Firmware fertig, Sensor bestellt, noch nicht eingebaut |
 | Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
@@ -147,12 +148,14 @@ Falls das Diagramm nicht angezeigt wird, hier dasselbe als Skizze:
 |---|---|---|
 | [`platinen/hauptplatine/`](platinen/hauptplatine) | `hauptplatine_Gerber.zip`, `hauptplatine_BOM_JLCPCB.csv`, `hauptplatine_CPL_JLCPCB.csv`, `hauptplatine.kicad_pcb` | Hauptplatine bestellen (fertig bestückt) oder in KiCad ansehen |
 | [`platinen/bedienteil/`](platinen/bedienteil) | dieselben vier Dateien für das Bedienteil | Bedienplatine bestellen |
-| [`3d-druck/stl/`](3d-druck/stl) | 12 STL-Dateien + `display_testrahmen.stl`, Kappe v0.4 (2 Dateien für zweifarbigen Druck), 2 Teile für den Winkelsensor | Gehäuse und Motoraufsatz drucken (selbst oder beim Druckdienst); Bedienteil-Gehäuse in Version 0.4. Im Unterordner [`bedienteil_v05/`](3d-druck/stl/bedienteil_v05) das kleinere Gehäuse v0.5 (Entwurf) und sein Probedruck |
+| [`platinen/generator/`](platinen/generator) | Python-Skripte für KiCad (`design_main.py`, `design_panel.py`, `build.py`, `route.py` …) und die Beschreibung des Entwurfs | Platinen neu erzeugen oder ändern (Pfade in den Skripten anpassen) |
+| [`3d-druck/stl/`](3d-druck/stl) | 12 STL-Dateien + `display_testrahmen.stl`, Kappe v0.4 (2 Dateien für zweifarbigen Druck), 2 Teile für den Winkelsensor | Gehäuse und Motoraufsatz drucken (selbst oder beim Druckdienst); Bedienteil-Gehäuse in Version 0.4. Im Unterordner [`bedienteil_v05/`](3d-druck/stl/bedienteil_v05) das kleinere Gehäuse v0.5b (Entwurf), sein Probedruck und die Kabelabdeckung, in [`kabelhalter/`](3d-druck/stl/kabelhalter) die Kabelhalter |
 | [`3d-druck/step/`](3d-druck/step) | dieselben Teile als STEP | Teile in einem CAD-Programm ansehen oder anpassen |
-| [`3d-druck/cad/`](3d-druck/cad) | `bedienteil_gehaeuse.py`, `bedienteil_gehaeuse_v05.py`, `motoraufsatz.py`, `motoraufsatz_sensor.py` | CadQuery-Skripte für Bedienteil-Gehäuse, Motoraufsatz (mit Kappe v0.4) und die Teile des Winkelsensors (prüfen auch auf Überschneidungen) |
+| [`3d-druck/cad/`](3d-druck/cad) | `bedienteil_gehaeuse.py`, `bedienteil_gehaeuse_v05.py`, `motoraufsatz.py`, `motoraufsatz_sensor.py`, `hauptplatine_gehaeuse.py`, `kabelabdeckung.py`, `kabelhalter.py`, `kabelhalter_binder.py`; dazu `bambu_projekt.py`, `export_web_v05.py`, `zrender.py` und `render_*.py` | CadQuery-Skripte für alle Druckteile (Bedienteil, Motoraufsatz und Winkelsensor prüfen auch auf Überschneidungen), Projektdateien für Bambu Studio und Vorschaubilder |
 | [`montage/`](montage) | 11 Montagebilder (PNG) und alle zusammen als PDF | Wo welche Gewindeeinsätze, Schrauben und Gewindestifte hinkommen |
 | [`firmware/`](firmware) | `heizung.yaml`, `heizung_logik.h`, `heizung_ui.js`, `secrets.example.yaml` | Software für den ESP32 (ESPHome) |
 | [`firmware/test/`](firmware/test) | `as5600_sim.cpp`, `as5600_extract.py`, `modus_test.cpp`, `modus_extract.py`, `funk_test.cpp`, `funk_extract.py`, `verlauf_test.cpp`, `mock_geraet.py`, `test_sicherung.py` | Tests am PC: Winkelsensor, Modus Wochenplan / Manuell und Funk-Thermometer (nehmen den Code direkt aus `heizung.yaml`), Verlauf; simuliertes Gerät und Browsertest für die Weboberfläche. Aufruf jeweils im Dateikopf |
+| [`firmware/vorschau/`](firmware/vorschau) | `oled_vorschau.py`, `webapp_screenshots.py` | Vorschaubilder von Display und Weboberfläche (Stand der ersten Firmware) |
 | [`bilder/`](bilder) | Vorschaubilder der Platinen und Druckteile | für diese Anleitung |
 
 Was die Dateiendungen bedeuten, steht unten unter [Begriffe kurz erklärt](#begriffe-kurz-erklärt).
@@ -325,7 +328,8 @@ Bevor die ganze Schale gedruckt wird (mehrere Stunden), deshalb erst **`display_
 |---|---|---|
 | v0.3 | 17.11.2026 | erste gedruckte Version |
 | **v0.4** | 05.12.2026 | **Tasterlöcher korrigiert**: In v0.3 war der Bezugspunkt des Taster-Bauteils im Platinenlayout (Anschluss 1) als Tastermitte verwendet worden. Die echte Tastermitte liegt 6,25 mm weiter rechts und 2,5 mm tiefer, genau in der Platinenmitte. Die Platine sitzt jetzt mittig, die Taster mittig unter dem Display. **Sichtfenster** 3 mm tiefer und 29,5 statt 31 mm hoch. Platinendome und Schraublöcher im Rückdeckel bei x = ±20 mm, Schiene (Schwalbenschwanz) mittig. Gitterhalter, Gegenplatte, Tasten und Displayklammern sind in der Form unverändert. |
-| v0.5 (Entwurf) | 10.12.2026 | **Kleiner:** 76 × 90 × 28,4 mm. Platine um 180° gedreht, Display vor der RJ45-Buchse, Kabel oben heraus, nur noch 4 Schrauben. Noch nicht gedruckt, siehe unten. |
+| v0.5 (Entwurf) | 10.12.2026 | **Kleiner:** 76 × 90 × 28,4 mm. Platine um 180° gedreht, Display vor der RJ45-Buchse, Kabel oben heraus, nur noch 4 Schrauben. |
+| v0.5b (Entwurf) | 14.12.2026 | Nach dem Probedruck: **Sichtfenster 2 mm höher** (oben verdeckte der Rahmen 1–2 mm des Bildes, unten sah man den schwarzen Glasrand). Schiene und Anschlag am Rückdeckel bündig mit der Oberkante, damit er stehend gedruckt werden kann. Geändert sind `schale`, `rueckdeckel` und `probedruck_schale`. |
 
 #### Gehäuse v0.5 (Entwurf): kleiner, Platine gedreht
 
@@ -334,7 +338,7 @@ Bevor die ganze Schale gedruckt wird (mehrere Stunden), deshalb erst **`display_
 Das Gehäuse v0.4 ist 124 mm hoch, weil Display und Bedienplatine übereinander sitzen. In v0.5 ist die Bedienplatine um 180° gedreht: Die Tasten sind unten, die RJ45-Buchse oben mit der Öffnung nach oben. Das Display sitzt vor dem oberen Teil der Platine und vor der Buchse. So wird das Gehäuse 34 mm niedriger und 4,5 mm schmaler, dafür 3,3 mm dicker.
 
 - **Netzwerkkabel:** Der Stecker liegt im Gehäuse hinter dem Display. Er wird durch eine Öffnung in der Oberseite (15 × 17,8 mm) eingesteckt, das Kabel kommt oben heraus.
-- **Display:** Fenster, Haken und Klammern sind gleich wie in v0.4. Statt der Führungsleisten führen die Seitenwände das Display. Die vier Litzen vom Display zu J2 müssen neu und länger sein (ca. 8 cm), weil J2 jetzt rechts sitzt.
+- **Display:** Haken und Klammern sind gleich wie in v0.4, das Fenster sitzt seit v0.5b 2 mm höher (das Bild oben zeigt noch die alte Lage). Statt der Führungsleisten führen die Seitenwände das Display. Die vier Litzen vom Display zu J2 müssen neu und länger sein (ca. 8 cm), weil J2 jetzt rechts sitzt.
 - **Tasten:** Die obere Taste ist jetzt die bisherige MINUS-Taste. Die Kappen bleiben (+ oben, − unten), in der Weboberfläche muss deshalb **„Tasten tauschen“** an sein (ab Firmware 1.6.0, Standard an; Einstellungen → Bedienteil). Der Kragen der Kappen ist 14 statt 15,5 mm groß.
 - **Nur 4 Schrauben**, alle durch die Platine: unten 2× M3 × 14 in die Dome, oben 2× M3 × 12 mit Mutter M3 vorne auf der Platine. Dazu 2× M3 × 6 für die Displayklammern. Gewindeeinsätze: 2 Platinendome, 2 Klammerdome.
 - **Gitterhalter und Gegenplatte** bleiben wie bisher.
@@ -346,8 +350,13 @@ Das Gehäuse v0.4 ist 124 mm hoch, weil Display und Bedienplatine übereinander 
 | `rueckdeckel.stl` | 1 | schwarz, ASA | 70,3 × 84,1 × 12 |
 | `taste_plus.stl`, `taste_minus.stl` | je 1 | weiß | 14 × 14 × 14,2 |
 | `displayklammer.stl` | 2 | schwarz | 10 × 10,5 × 1,5 |
+| `kabelabdeckung_v02.stl` (optional) | 1 | schwarz | 19 × 14 × 23,3 |
 
-Die Schale wird mit der Front nach unten gedruckt, mit Baumstützen.
+**Drucken ohne Stützen:** die Schale mit der Front nach unten, den Rückdeckel stehend mit dem Anschlag unten (mit Brim), die Tasten mit der Kappe nach unten.
+
+**Kabelabdeckung (optional, noch nicht gedruckt):** Der Keil verdeckt das Flachkabel, das oben aus der Steckeröffnung kommt. Er ist hinten offen, wird von oben eingesteckt und lässt sich bei eingestecktem Kabel abnehmen. Druck mit der offenen Rückseite auf der Platte, Brim empfohlen.
+
+**Kabelhalter (optional, noch nicht gedruckt):** In [`3d-druck/stl/kabelhalter/`](3d-druck/stl/kabelhalter) liegen acht Varianten für Netzwerk-Flachkabel und Motorkabel: A bis D zum Kleben oder Schrauben, E bis H mit Kabelbinder an einem Stab. Die Kabelmaße (5,6 × 1,5 mm und Ø 6 mm) sind angenommen, vor dem Druck nachmessen.
 
 **Probedruck:** Die `probedruck_schale` ist dieselbe Schale, aber die Seitenwände und der Boden sind offen, und es gibt keinen Rückdeckel. Zum Test die Platine mit 2× M3 × 8 von hinten in die unteren Dome schrauben. Damit prüfen:
 
@@ -357,7 +366,7 @@ Die Schale wird mit der Front nach unten gedruckt, mit Baumstützen.
 4. Patchkabel von oben einstecken: Rastet es ein, und kommt man an die Rastnase?
 5. Passt J2 mit den angelöteten Litzen unter das Display?
 
-**Annahmen, die der Probedruck prüfen soll:** RJ45-Buchse 12,7 mm hoch (Datenblatt); Stecker mit Tülle passt in die 23 mm über der Buchse; J2 mit Litzen höchstens 12 mm hoch; Lage des Bildbereichs wie in v0.4 angenommen; der Kragen von 14 mm hält die Tastenkappe; die Mutter M3 hat an den oberen Platinenlöchern Platz.
+**Annahmen, die der Probedruck prüfen soll:** RJ45-Buchse 12,7 mm hoch (Datenblatt); Stecker mit Tülle passt in die 23 mm über der Buchse; J2 mit Litzen höchstens 12 mm hoch; Lage des Bildbereichs (nach dem Probedruck korrigiert, noch zu bestätigen); der Kragen von 14 mm hält die Tastenkappe; die Mutter M3 hat an den oberen Platinenlöchern Platz.
 
 Die Symbole + und − sind 0,8 mm tief in die weißen Tasten eingraviert und können mit Acryllack oder einem Lackstift schwarz ausgelegt werden.
 

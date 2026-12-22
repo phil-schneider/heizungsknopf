@@ -17,6 +17,9 @@
 #  - Platine: unten zwei Dome mit Einsatz (wie bisher). Oben keine Dome (laegen hinter dem Display und
 #    waeren nicht druckbar), stattdessen Schraube M3 x 12 von hinten durch Deckel und Platine mit
 #    Mutter M3 auf der Platinenvorderseite.
+#  - v0.5b (14.12.2026): Sichtfenster 2 mm hoeher (WIN_DY 3,3 statt 1,3). Probedruck (rechte Haelfte, PLA):
+#    oben verdeckte der Rahmen ca. 1-2 mm des Bildes, unten sah man den schwarzen Glasrand.
+#    Rueckdeckel: Schiene und Anschlag buendig mit der Oberkante (vorher 0,35 mm tiefer), damit er stehend druckbar ist.
 #  - Nur 4 Schrauben: die zwei Eckschrauben oben samt Domen sind entfallen (Wunsch 10.12.).
 #    Der Rueckdeckel haengt ueber die Platine an den unteren Domen; am Gitter haelt die Schiene ihn zusaetzlich.
 #  - Lueftungsschlitze beim SHT40, der jetzt unten links sitzt.
@@ -62,7 +65,7 @@ BTN_HOLE = 12.8
 DISP_W, DISP_H = 70.3, 48.2
 DISP_T = 4.1
 WIN_W, WIN_H = 58.0, 29.5        # wie v0.4
-WIN_DX, WIN_DY = 0.0, 1.3        # wie v0.4
+WIN_DX, WIN_DY = 0.0, 3.3        # v0.5b: Probedruck 14.12.: Fenster sass ca. 2 mm zu tief (v0.4: 1,3)
 GAP_RJ_DISP = 0.5
 
 # Stecker (Huellkurve fuer die Pruefung; Stecker 11,7 breit, mit Rastnase ca. 11 hoch)
@@ -180,7 +183,7 @@ def cover():
         if i < 4:
             c = c.union(cyl(x, y, 0, Z_PCB_BOT, 7.0))
         c = c.cut(cyl(x, y, ZR - 1, Z_PCB_BOT + 1, M3_CLR))
-    ytop = INNER_H - 2 * CLR
+    ytop = INNER_H - CLR           # v0.5b: Schiene und Anschlag buendig mit der Deckelkante (stehend druckbar)
     for (xa, sgn) in ((CH_X0, -1), (CH_X1, 1)):
         prof = (cq.Workplane('XZ')
                 .polyline([(xa, ZR), (xa + sgn * 4, ZR), (xa + sgn * 4, ZR - RAIL_H),
@@ -193,7 +196,7 @@ def cover():
 # ======================= Gitterhalter (unveraendert) =======================
 GH_XC = (CH_X0 + CH_X1) / 2
 GH_LEN, GH_W, GH_BASE_T, GH_GAP = 76.0, 44.0, 3.0, 0.3
-GH_Y1 = INNER_H - 2 * CLR - STOP_H
+GH_Y1 = INNER_H - CLR - STOP_H
 GH_Y0 = GH_Y1 - GH_LEN
 RING_Y = ((GH_Y0 + GH_Y1) / 2 - RING_PITCH / 2, (GH_Y0 + GH_Y1) / 2 + RING_PITCH / 2)
 Z_GITTER_V = ZR - RAIL_H - GH_GAP - GH_BASE_T

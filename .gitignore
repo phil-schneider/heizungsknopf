@@ -19,3 +19,11 @@ firmware/test/modus_test
 firmware/test/funk_test
 firmware/test/verlauf_test
 firmware/test/__pycache__/
+
+# CAD- und Vorschau-Skripte (erzeugt)
+__pycache__/
+3d-druck/cad/stl/
+3d-druck/cad/stl_v05/
+3d-druck/cad/out/
+3d-druck/cad/*.png
+3d-druck/cad/web_*
