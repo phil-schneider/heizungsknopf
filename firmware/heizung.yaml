@@ -30,9 +30,12 @@
 #
 #  MODUS (ab 1.8.0): Wochenplan oder Manuell. Umschalten im Menü am Bedienteil (beide Tasten
 #  halten → „Modus“ ist der erste Punkt → beide Tasten) oder im Web (Karte „Modus“).
-#   - Wochenplan: Eine Stufe von Hand (Taste, Web, Drehen am Knopf) gilt bis zum nächsten Wechsel
+#   - Wochenplan: Eine Stufe von Hand über Web oder Drehen am Knopf gilt bis zum nächsten Wechsel
 #     im Plan, dann übernimmt der Plan wieder. Beim Umschalten auf Wochenplan gilt sofort die
 #     Stufe aus dem Plan.
+#     Ab 1.11.0: Die Tasten + / − am Bedienteil schalten dabei auf den Modus Manuell um. Die Stufe
+#     bleibt dann, bis man selbst wieder auf Wochenplan schaltet (auch im Abschnitt „Manuell“ des
+#     Plans und im Urlaub). Der Druck, der nur das Display weckt, und das Menü ändern nichts.
 #   - Manuell: Es gilt die Stufe, die man selbst wählt. Der Wochenplan verstellt nichts (auch nicht
 #     zu den Wechselzeiten), bis man wieder auf Wochenplan schaltet. Beim Umschalten bleibt die
 #     aktuelle Stufe. Nach einem Urlaub kommt die zuletzt gewählte Stufe zurück (bis 1.7.0 blieb
@@ -113,7 +116,7 @@
 
 substitutions:
   name: heizung
-  version: "1.10.1"       # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.11.0"       # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
   speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
   homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
@@ -1593,7 +1596,17 @@ script:
           if (id(ui_mode) == 0) {
             if (k == 3) { id(ui_mode) = 1; id(menu_idx) = 0; }
             else if (id(testmodus).state) id(test_fahren).execute(k == 1 ? 10 : -10);   // Testmodus: ±10°
-            else id(manuell_setzen).execute(id(stufe_hs) + (k == 1 ? 1 : -1));   // halbe Stufe
+            else {
+              const int neu = hz::hs_begrenzen(id(stufe_hs) + (k == 1 ? 1 : -1));   // halbe Stufe
+              if (id(zeitplan).state) {                 // ab 1.11.0: Taste im Wochenplan -> Modus Manuell
+                id(zeitplan).turn_off();                // zuerst umschalten (löscht „manuell“), dann die Stufe setzen
+                id(manuell_setzen).execute(neu);
+                id(zeige_hinweis).execute("Manueller Modus", "Stufe " + hz::hs_text(neu));
+              } else {
+                id(hinweis_aktiv) = false;              // nächster Druck: gleich wieder die grosse Stufe zeigen
+                id(manuell_setzen).execute(neu);
+              }
+            }
 
           } else if (id(ui_mode) == 1) {            // Menü: 0 Modus, 1 Boost, 2 Urlaub, 3 Referenz, 4 Info, 5 Exit
             if (k == 1) id(menu_idx) = (id(menu_idx) + 5) % 6;

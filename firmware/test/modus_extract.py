@@ -1,4 +1,4 @@
-# Zieht die Lambdas für die Stufenwahl (neu_berechnen, manuell_setzen, urlaub_setzen und den
+# Zieht die Lambdas für die Stufenwahl (neu_berechnen, manuell_setzen, urlaub_setzen, taste und den
 # Minutentakt on_time) aus heizung.yaml nach *.inc, die modus_test.cpp einbindet (ab 1.8.0).
 import os, textwrap
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -16,5 +16,6 @@ def block_after(marker, min_ind=10):
 for name, marker, ind in [('neu_berechnen', '  - id: neu_berechnen', 10),
                           ('manuell_setzen', '  - id: manuell_setzen', 10),
                           ('urlaub_setzen', '  - id: urlaub_setzen', 10),
+                          ('taste', '  - id: taste\n', 10),          # ab 1.11.0
                           ('on_time', '    on_time:', 14)]:
     open(os.path.join(HIER, name + '.inc'), 'w', encoding='utf-8').write(block_after(marker, ind))

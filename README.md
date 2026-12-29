@@ -56,7 +56,7 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 | Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
 | Funk-Thermometer ThermoPro TP357S (optional) | 🔄 Firmware 1.9.0 fertig, Thermometer gekauft, noch nicht am Gerät getestet |
-| Firmware | ✅ Version 1.10.1: Planeintrag „Manuell“ im Wochenplan, Funk-Thermometer (optional), Verlauf der letzten 14 Tage, Modus Wochenplan / Manuell, Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten per Schalter tauschbar (für Bedienteil-Gehäuse v0.5), optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
+| Firmware | ✅ Version 1.11.0: Taste am Bedienteil schaltet auf Manuell, Planeintrag „Manuell“ im Wochenplan, Funk-Thermometer (optional), Verlauf der letzten 14 Tage, Modus Wochenplan / Manuell, Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten per Schalter tauschbar (für Bedienteil-Gehäuse v0.5), optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
 | Zusammenbau | ✅ fertig |
 | Test der Hardware | ✅ alles funktioniert |
 
@@ -388,7 +388,7 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Halbe Stufen (ab 1.4.0):** Neben 1 bis 7 auch 1½ bis 6½. Am Display steht das ½ als kleiner Bruch neben der Stufe, im Browser gibt es einen Regler in halben Schritten mit − und +. Die Tasten am Bedienteil schalten je eine halbe Stufe. Eine halbe Stufe ist die halbe „Schritte je Stufe“.
 - **Wochenplan:** pro Wochentag bis zu 6 Wechsel, eingetragen als Text, z. B. `06:00=5 08:30=2 17:00=5.5 22:30=1` (Uhrzeit = Stufe, halbe Stufen mit Punkt).
 - **„Manuell“ im Wochenplan (ab 1.10.0):** Ein Wechsel kann statt einer Stufe „Manuell“ sein (`17:00=M`, im Tagesplan die Taste „M“). Ab dieser Zeit verstellt der Plan nichts: Die Stufe bleibt, wie sie ist, eine Stufe von Hand gilt bis zum nächsten Wechsel mit Stufe. Ein ganzer Tag „Manuell“ geht mit `00:00=M`.
-- **Modus Wochenplan / Manuell (ab 1.8.0):** Im Modus **Wochenplan** gilt eine Stufe, die man mit + / − am Bedienteil oder im Browser wählt, bis zum nächsten Eintrag im Plan. Im Modus **Manuell** bleibt die gewählte Stufe, der Wochenplan verstellt nichts (auch nicht nach einem Urlaub). Umschalten am Bedienteil (Menü → „Modus“) oder im Browser (Karte „Modus“ über der Stufe).
+- **Modus Wochenplan / Manuell (ab 1.8.0):** Im Modus **Wochenplan** gilt eine Stufe, die man im Browser wählt, bis zum nächsten Eintrag im Plan. Drückt man + oder − am Bedienteil, schaltet die Firmware ab 1.11.0 selbst auf **Manuell** um. Im Modus **Manuell** bleibt die gewählte Stufe, der Wochenplan verstellt nichts (auch nicht nach einem Urlaub). Umschalten am Bedienteil (Menü → „Modus“) oder im Browser (Karte „Modus“ über der Stufe).
 - **Boost:** für eine einstellbare Dauer auf eine einstellbare Stufe (im Browser auch „+30 Minuten“).
 - **Urlaub:** eine eigene, meist niedrige Stufe für eine Anzahl Tage; ab einer einstellbaren Uhrzeit am Rückkehrtag wird wieder normal geheizt.
 - **Menü am Bedienteil:** beide Tasten gleichzeitig halten. Es enthält Modus (Wochenplan / Manuell), Boost, Urlaub, Referenzfahrt und **Info**.
@@ -430,6 +430,7 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 | **1.9.0** | 21.12.2026 | **Funk-Thermometer ThermoPro TP357S** (optional, Bluetooth LE): Solange es sendet, kommen Raumtemperatur und Luftfeuchte von ihm, sonst vom Bedienteil. Sucht das Thermometer selbst oder nimmt eine eingetragene MAC. Neue Karte in den Einstellungen, Info-Seite 6 „Funk“, Hinweis „Thermometer?“ am Display, wenn es ausbleibt. Der SHT40 im Bedienteil heisst jetzt „Temperatur Bedienteil“. Sicherung mit 42 Werten. |
 | **1.10.0** | 22.12.2026 | **Planeintrag „Manuell“:** Ein Wechsel im Wochenplan kann „Manuell“ sein (`17:00=M`); bis zum nächsten Wechsel mit Stufe verstellt der Plan nichts, Tasten und Drehen von Hand gelten bis dorthin. Im Web je Wechsel eine Taste „M“, der Abschnitt ist in der Tagesleiste gestreift; Display-Fusszeile „> Manuell“ bzw. rechts „manuell“. Enthält 1.9.0. |
 | **1.10.1** | 22.12.2026 | Der Schalter **„Funk-Thermometer“ schaltet Bluetooth ganz ein und aus** (vorher nur die Suche) und ist **ab Werk aus**. Ohne Funk-Thermometer läuft Bluetooth also gar nicht. |
+| **1.11.0** | 29.12.2026 | **Taste schaltet auf Manuell:** Drückt man im Modus Wochenplan + oder − am Bedienteil, gilt ab dann der Modus Manuell, der Plan verstellt nichts mehr (Hinweis „Manueller Modus“ am Display). Zurück auf Wochenplan über Menü → „Modus“ oder im Browser. Der Druck, der nur das Display weckt, und das Menü ändern den Modus nicht; Browser und Drehen am Knopf verhalten sich wie bisher. |
 
 **Beim Update beachten:**
 
@@ -446,6 +447,7 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 - **Auf 1.8.0:** nichts zu tun. Der Menüpunkt „Zeitplan“ heisst jetzt „Modus“; intern ist es weiter der Schalter „Zeitplan“, gespeicherter Zustand und alte Sicherungen passen.
 - **Auf 1.9.0:** nichts zu tun, solange kein Funk-Thermometer da ist (die Firmware sucht dann nur im Hintergrund; wer das nicht will, schaltet „Funk-Thermometer“ in den Einstellungen aus, oder gleich 1.10.1 nehmen, dort ist es ab Werk aus). Bluetooth macht die Firmware grösser: beim Kompilieren in der Zeile „Flash: …%“ nachsehen, ob sie noch passt.
 - **Auf 1.10.1:** Das Funk-Thermometer ist ab Werk aus. Wer es nutzen will, schaltet es unter Einstellungen → Funk-Thermometer ein. War es mit 1.9.0 oder 1.10.0 schon eingeschaltet, bleibt es an.
+- **Auf 1.11.0:** nichts zu tun. Nach einem Tastendruck am Bedienteil bleibt der Wochenplan aus, bis man ihn wieder einschaltet (Menü → „Modus“ oder im Browser).
 - **Auf 1.10.0:** nichts zu tun, bestehende Wochenpläne bleiben gleich. Eine Sicherung mit „M“ im Plan lässt sich in älteren Firmware-Versionen nicht sinnvoll laden.
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
