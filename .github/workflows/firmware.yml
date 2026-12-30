@@ -1,6 +1,6 @@
 # Baut die öffentliche Firmware (ohne Zugangsdaten) und legt sie als Release ab.
-# Start: Tag „v<Version>“ pushen, z. B. v1.13.0. Von Hand gestartet (Actions → Run workflow)
-# wird nur gebaut, die Dateien liegen dann beim Lauf unter „Artifacts“.
+# Start: Actions → Firmware → „Run workflow“ (Branch main). Die Versionsnummer kommt aus heizung.yaml,
+# das Release „v<Version>“ mit Tag wird dabei angelegt. Alternativ einen Tag „v<Version>“ pushen.
 name: Firmware
 
 on:
@@ -23,11 +23,16 @@ jobs:
       - run: pip install esphome==2026.12.3
 
       - name: Version prüfen
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           V=$(sed -nE 's/^  version: "([0-9.]+)".*/\1/p' firmware/heizung.yaml | head -1)
           test -n "$V"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$V" ]; then
             echo "Tag $GITHUB_REF_NAME passt nicht zu Version $V in heizung.yaml"; exit 1
+          fi
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "Release v$V gibt es schon. Zuerst die Version in heizung.yaml hochzählen."; exit 1
           fi
           echo "V=$V" >> "$GITHUB_ENV"
 
@@ -62,7 +67,7 @@ jobs:
           path: fertig/
 
       - name: Release anlegen
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -76,4 +81,4 @@ jobs:
 
           **Achtung:** Wer die Firmware selbst mit eigener `secrets.yaml` kompiliert hat, darf dieses Image nicht einspielen. Das Gerät verliert sonst sein WLAN.
           EOF
-          gh release create "$GITHUB_REF_NAME" fertig/* --title "Firmware $V" --notes-file text.md --verify-tag
+          gh release create "v$V" fertig/* --target "$GITHUB_SHA" --title "Firmware $V" --notes-file text.md
