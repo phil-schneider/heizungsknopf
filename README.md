@@ -593,6 +593,21 @@ Die Bilder sind direkt aus den Druckdateien erzeugt. Farben: **gelb** = Gewindee
 
 ### Schritt 6: Firmware aufspielen
 
+**Der einfache Weg: fertiges Image, ohne ESPHome**
+
+1. Unter [Releases](https://github.com/phil-schneider/heizungsknopf/releases/latest) die Datei `….factory.bin` herunterladen.
+2. Hauptplatine per **USB-C** mit dem PC verbinden, [web.esphome.io](https://web.esphome.io) in Chrome oder Edge öffnen, „Connect“ → „Install“ und die Datei wählen.
+3. WLAN eintragen: direkt danach auf derselben Seite, oder mit dem Handy über das WLAN „Heizung Fallback“ (Passwort `heizung123`).
+4. Platine mit **12 V** versorgen und `http://heizung.local` öffnen. Anmeldung: `admin` / `heizung123`. Danach weiter mit Punkt 5 unten.
+
+Updates: die Datei `….ota.bin` im Browser unter **Einstellungen → Firmware-Update** hochladen. WLAN und Einstellungen sollen dabei erhalten bleiben.
+
+> [!WARNING]
+> Die Passwörter im fertigen Image sind öffentlich bekannt und lassen sich nicht ändern. Es gehört deshalb nur ins eigene Heimnetz, nie direkt ins Internet. Wer eigene Passwörter will, kompiliert selbst (unten).
+> Wer schon selbst kompiliert hat, darf das fertige Image **nicht** einspielen: Das Gerät verliert sonst sein WLAN.
+
+**Selbst kompilieren, mit eigenen Passwörtern**
+
 1. ESPHome installieren, z. B. mit Python: `pip install esphome` (Anleitung: [esphome.io](https://esphome.io/guides/installing_esphome)).
 2. Im Ordner `firmware/` die Datei `secrets.example.yaml` nach **`secrets.yaml`** kopieren und WLAN-Name, Passwörter und Web-Login eintragen.
    Diese Datei wird nie ins Repository hochgeladen.

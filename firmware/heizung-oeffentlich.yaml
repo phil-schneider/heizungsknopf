@@ -1,0 +1,17 @@
+# =====================================================================
+#  Heizungsknopf – öffentliche Fassung für die fertigen Images (GitHub → Releases)
+#
+#  Gleiche Firmware wie heizung.yaml, aber OHNE WLAN-Zugangsdaten. Das WLAN richtet man
+#  nach dem Aufspielen ein: per USB auf web.esphome.io oder über das WLAN „Heizung Fallback“.
+#  Gebaut wird sie von GitHub (.github/workflows/firmware.yml), Standard-Passwörter siehe dort.
+#
+#  Wer selbst kompiliert, nimmt weiter heizung.yaml mit eigener secrets.yaml.
+# =====================================================================
+packages:
+  heizung: !include heizung.yaml
+
+wifi:
+  ssid: !remove
+  password: !remove
+
+improv_serial:          # WLAN per USB einrichten (web.esphome.io)

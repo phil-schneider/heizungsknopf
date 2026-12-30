@@ -1,0 +1,79 @@
+# Baut die öffentliche Firmware (ohne Zugangsdaten) und legt sie als Release ab.
+# Start: Tag „v<Version>“ pushen, z. B. v1.13.0. Von Hand gestartet (Actions → Run workflow)
+# wird nur gebaut, die Dateien liegen dann beim Lauf unter „Artifacts“.
+name: Firmware
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install esphome==2026.12.3
+
+      - name: Version prüfen
+        run: |
+          V=$(sed -nE 's/^  version: "([0-9.]+)".*/\1/p' firmware/heizung.yaml | head -1)
+          test -n "$V"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$V" ]; then
+            echo "Tag $GITHUB_REF_NAME passt nicht zu Version $V in heizung.yaml"; exit 1
+          fi
+          echo "V=$V" >> "$GITHUB_ENV"
+
+      # Keine echten Zugangsdaten: Standard-Passwörter für den ersten Start, stehen auch im README.
+      # Das Passwort für Updates aus ESPHome ist zufällig, Updates gehen über die Weboberfläche.
+      - name: Standard-Zugangsdaten
+        run: |
+          cat > firmware/secrets.yaml <<EOF
+          heizung_wifi_ssid: "unbenutzt"
+          heizung_wifi_password: "unbenutzt"
+          heizung_ap_password: "heizung123"
+          heizung_ota_password: "$(openssl rand -hex 16)"
+          heizung_web_username: "admin"
+          heizung_web_password: "heizung123"
+          EOF
+
+      - run: esphome compile firmware/heizung-oeffentlich.yaml
+
+      - name: Dateien einsammeln
+        run: |
+          mkdir fertig
+          for a in factory ota; do
+            f=$(find firmware/.esphome/build -name "firmware.$a.bin" | head -1)
+            test -s "$f"
+            cp "$f" "fertig/heizungsknopf-$V.$a.bin"
+          done
+          (cd fertig && sha256sum *.bin | tee SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heizungsknopf-firmware
+          path: fertig/
+
+      - name: Release anlegen
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > text.md <<'EOF'
+          Fertige Firmware ohne WLAN-Zugangsdaten.
+
+          - **`…factory.bin`**: erste Installation per USB auf https://web.esphome.io
+          - **`…ota.bin`**: Update im Browser (Einstellungen → Firmware-Update), nur für Geräte mit diesem fertigen Image
+
+          Anmeldung an der Weboberfläche: `admin` / `heizung123`. WLAN „Heizung Fallback“: `heizung123`.
+
+          **Achtung:** Wer die Firmware selbst mit eigener `secrets.yaml` kompiliert hat, darf dieses Image nicht einspielen. Das Gerät verliert sonst sein WLAN.
+          EOF
+          gh release create "$GITHUB_REF_NAME" fertig/* --title "Firmware $V" --notes-file text.md --verify-tag
