@@ -1,4 +1,8 @@
-# Heizungsknopf – ein alter Gasofen bekommt einen Wochenplan
+# Heizungsknopf – alter Gasofen, neu mit Wochenplan, Display und App
+
+**Ein kleiner Motor dreht den Thermostatknopf eines alten Gasofens: nach Wochenplan, per Handy oder per Tastendruck.** Der Aufsatz wird nur auf den vorhandenen Drehknopf gesteckt. Am Gasofen selbst wird nichts umgebaut, und zieht man ihn ab, ist alles wie vorher.
+
+Hier liegt alles, um das Gerät selbst zu bauen: Platinen, 3D-Druckdateien, Firmware, Einkaufsliste und Anleitung.
 
 <table>
   <tr>
@@ -6,59 +10,54 @@
     <td align="center" valign="top" width="50%"><img src="bilder/gasofen_mit_aufsatz.jpg" alt="Derselbe Ofen mit dem Motoraufsatz auf dem Drehknopf: Kappe mit den Stufen 1 bis 7, Zahnräder und Motor"></td>
   </tr>
   <tr>
-    <td align="center"><em>Vorher: das Gasventil mit dem Drehknopf (✱ und 1–7)</em></td>
-    <td align="center"><em>Nachher: mit dem Motoraufsatz, Kappe v0.4 mit Skala</em></td>
+    <td align="center"><em>Vorher: Drehen von Hand</em></td>
+    <td align="center"><em>Nachher: Der Motor dreht</em></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%"><img src="bilder/bedienteil_am_ofen.jpg" alt="Bedienteil am Ofengitter: Display mit Stufe 5, 19,6 Grad, 54 Prozent Luftfeuchte und dem nächsten Wechsel um 21:00 auf Stufe 3, darunter die Tasten Plus und Minus"></td>
+    <td align="center" valign="top" width="50%"><img src="bilder/app.jpg" alt="Weboberfläche auf dem Handy: links Anzeige, Modus, Stufe und Boost, rechts der Wochenplan"></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Display und Tasten am Ofen</em></td>
+    <td align="center"><em>Die App im Browser (Beispieldaten)</em></td>
   </tr>
 </table>
 
-Ein kleiner Motor dreht den Thermostatknopf eines Gas-Raumheizers, gesteuert von einem WLAN-Chip mit Wochenplan.
-Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen Drehknopf gesteckt und lässt sich jederzeit wieder abziehen.
+## Was kann man damit machen?
 
-> [!NOTE]
-> **Die Hardware ist gebaut und funktioniert.**
-> Platinen, Druckteile und alle Kaufteile sind da, zusammengebaut und laufen mit der Firmware aus diesem Repository (Stand 30. November 2026).
-> Die Maße passen genau zu einem Ofen. Wer nachbaut, muss sie am eigenen Ofen prüfen (siehe [Schritt 1](#schritt-1-prüfen-ob-der-eigene-ofen-passt)).
+- **Nach Plan heizen:** Morgens ist es schon warm, nachts wird heruntergedreht. Jeder Wochentag hat seinen eigenen Plan mit bis zu 6 Wechseln. Ganze Wochenpläne lassen sich speichern, z. B. „Normal“ und „Ferien“.
+- **Vom Handy oder PC aus steuern:** Das Gerät hat eine eigene Webseite im Heimnetz. Es braucht keine App aus dem Store, kein Konto, keine Cloud und kein Home Assistant.
+- **Am Ofen bedienen:** Zwei Tasten verstellen die Stufe. Das Display zeigt Stufe, Raumtemperatur, Luftfeuchte, Uhrzeit und den nächsten Wechsel.
+- **Boost:** für eine Weile wärmer, danach geht es von selbst zurück.
+- **Urlaub:** niedrige Stufe bis zum Rückkehrtag.
+- **Nachsehen, was war:** Temperatur, Stufen und Brennerzeit der letzten 14 Tage als Diagramm (Brennerzeit nur mit Ofenfühler).
 
-> [!IMPORTANT]
-> **Neu (21. Dezember 2026): Funk-Thermometer – Firmware 1.9.0.**
-> Optional misst ein **ThermoPro TP357S** (Bluetooth-Thermo-Hygrometer, ca. 15 €) die Raumtemperatur irgendwo im Raum statt des Fühlers im Bedienteil direkt am warmen Ofen. Der ESP32-C3 hört die Bluetooth-Werbung des Thermometers nur mit; es braucht keine zusätzliche Hardware und kein Koppeln. Display, Weboberfläche und Verlauf zeigen dann die Werte des Thermometers. Details unter [Funk-Thermometer](#8-das-funk-thermometer-optional).
-> Ebenfalls neu seit 1.6.0: der **Verlauf** der letzten 14 Tage (1.7.0), der **Modus Wochenplan / Manuell** (1.8.0) und ein Planeintrag **„Manuell“** im Wochenplan (1.10.0, 22. Dezember 2026), siehe [Versionen der Firmware](#versionen-der-firmware).
+**Was es nicht kann:** Es zündet den Ofen nicht und schaltet ihn nicht ganz aus. Es stellt nur den Knopf zwischen 1 und 7. Die Temperatur regelt weiter der Thermostat des Ofens.
 
-> [!IMPORTANT]
-> **Neu (10. Dezember 2026): kleineres Bedienteil-Gehäuse v0.5 – Entwurf, Probedruck gemacht.**
-> Stand v0.5b (14. Dezember 2026): Nach dem Probedruck sitzt das Sichtfenster 2 mm höher.
-> 76 × 90 × 28,4 mm statt 80,5 × 124 × 25,1 mm. Dafür ist die Bedienplatine um 180° gedreht, und das Display sitzt vor der RJ45-Buchse. Das Netzwerkkabel kommt oben heraus.
-> Es gibt einen **Probedruck** zum Anprobieren und das richtige Gehäuse, Dateien in [`3d-druck/stl/bedienteil_v05/`](3d-druck/stl/bedienteil_v05). Für v0.5 tauscht die Firmware die beiden Tasten (ab 1.6.0 per Schalter „Tasten tauschen“). Details unter [Gehäuse v0.5](#gehäuse-v05-entwurf-kleiner-platine-gedreht).
+## Passt das an meinen Ofen?
 
-> [!IMPORTANT]
-> **Gehäuse des Bedienteils Version 0.4 (5. Dezember 2026).**
-> In Version 0.3 saßen die Tasterlöcher 6,25 mm seitlich und 2,5 mm zu hoch, und das Sichtfenster lag etwa 3 mm zu weit oben (man sah einen Streifen der Display-Platine).
-> Neu zu drucken sind nur **`schale.stl`** und **`rueckdeckel.stl`**. Alle anderen Teile bleiben gleich.
-> Vorher am besten den kleinen **`display_testrahmen.stl`** drucken und das Display damit anprobieren, siehe [Testdruck](#testdruck-zuerst-den-display-testrahmen-drucken).
-> Neu ist außerdem eine **[Montageanleitung mit Bildern](#montageanleitung-mit-bildern)**: wo welche Gewindeeinsätze und Schrauben hinkommen.
+Gebaut und ausgemessen ist es für **einen** Gas-Raumheizer mit dem Ventil **SIT 710 Minisit**. Hat dein Ofen dasselbe Ventil, vergleiche die Maße in [Schritt 1](#schritt-1-prüfen-ob-der-eigene-ofen-passt). Bei einem anderen Knopf müssen die Druckteile angepasst werden, die CAD-Dateien liegen bei. Bitte vorher auch die Hinweise zur [Sicherheit](#sicherheit) lesen.
 
-> [!IMPORTANT]
-> **Neu (9. Dezember 2026): Knopf von Hand drehen – die Firmware merkt es.**
-> Ein optionaler **Winkelsensor AS5600** sitzt über einem Magneten auf dem oberen Wellenende des Motors. Dreht man den Knopf von Hand (an der Kappe), übernimmt die Firmware die neue Stufe. Außerdem prüft sie nach jeder Fahrt, ob der Knopf wirklich angekommen ist, und braucht nach einem Neustart keine Referenzfahrt mehr.
-> Dafür gibt es zwei neue Druckteile (**`motor_v04b_magnethuelse.stl`**, **`motor_v04b_sensorhalter.stl`**) und **Firmware 1.3.0**. Ohne Sensor arbeitet 1.3.0 genau wie 1.2.0. Details unter [Winkelsensor](#7-der-winkelsensor-optional-handbedienung-erkennen).
-> Ebenfalls neu: die **Kappe v0.4** mit ✱, Ziffern 1–7 und Strichen, zweifarbig gedruckt (die alte Kappe verdeckt die Zahlen auf dem Knopf).
+## Was braucht man zum Nachbauen?
 
-![Motoraufsatz mit Winkelsensor: eingebaut und die zwei neuen Druckteile](bilder/motoraufsatz_sensor_v04b.png)
-
-## Projektstatus (Stand: Dezember 2026)
-
-| Bereich | Status |
+| Was | Woher |
 |---|---|
-| Idee und Messungen am Ofen | ✅ fertig |
-| Platinen (Hauptplatine, Bedienteil) | ✅ geliefert, bestückt und in Betrieb |
-| Gehäuse und Motoraufsatz (3D-Druck) | ✅ geliefert und montiert; **Bedienteil-Gehäuse v0.4** (Taster und Sichtfenster korrigiert) und **Kappe v0.4** (mit Skala) liegen bereit und werden noch gedruckt; **Bedienteil-Gehäuse v0.5b** (kleiner) als Entwurf, Fenster nach dem Probedruck korrigiert |
-| Winkelsensor AS5600 (optional) | 🔄 Druckteile v0.4b und Firmware fertig, Sensor bestellt, noch nicht eingebaut |
-| Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
-| Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
-| Funk-Thermometer ThermoPro TP357S (optional) | 🔄 Firmware 1.9.0 fertig, Thermometer gekauft, noch nicht am Gerät getestet |
-| Firmware | ✅ Version 1.13.0: Luftfeuchte am Display, Planvorlagen (ganze Wochenpläne speichern und laden), Taste am Bedienteil schaltet auf Manuell, Planeintrag „Manuell“ im Wochenplan, Funk-Thermometer (optional), Verlauf der letzten 14 Tage, Modus Wochenplan / Manuell, Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten per Schalter tauschbar (für Bedienteil-Gehäuse v0.5), optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
-| Zusammenbau | ✅ fertig |
-| Test der Hardware | ✅ alles funktioniert |
+| 2 Platinen | fertig bestückt bestellen, die Dateien liegen bei ([Schritt 2](#schritt-2-platinen-bestellen-fertig-bestückt-z-b-bei-jlcpcb)) |
+| Druckteile aus ASA | eigener 3D-Drucker oder Druckdienst ([Schritt 3](#schritt-3-druckteile-bestellen)) |
+| Motor, Display, Netzteil, Kabel, Schrauben | [Einkaufsliste](#schritt-4-einkaufsliste-für-die-übrigen-teile) |
+| Lötkolben | für wenige Lötstellen und die Gewindeeinsätze |
+| PC mit USB | zum ersten Aufspielen der Firmware, spätere Updates gehen im Browser ([Schritt 6](#schritt-6-firmware-aufspielen)) |
+
+➡️ **[Zur Anleitung Schritt für Schritt](#nachbauen-schritt-für-schritt)**
+
+## Stand (30. Dezember 2026)
+
+| Teil | Stand |
+|---|---|
+| Platinen, Motoraufsatz, Bedienteil | ✅ gebaut und in Betrieb |
+| Firmware | ✅ Version 1.13.0 läuft am Ofen ([alle Versionen](firmware/VERSIONEN.md)) |
+| Funk-Thermometer ThermoPro TP357S (optional) | 🔄 Firmware fertig, noch nicht am Gerät bestätigt |
+| Winkelsensor AS5600 (optional) | 🔄 Firmware und Druckteile fertig, noch nicht eingebaut |
 
 Was noch fehlt, steht unter [Offene Punkte](#offene-punkte).
 
@@ -66,16 +65,17 @@ Was noch fehlt, steht unter [Offene Punkte](#offene-punkte).
 
 ## Inhalt
 
-1. [Projektstatus](#projektstatus-stand-dezember-2026)
-2. [Warum gibt es dieses Projekt?](#warum-gibt-es-dieses-projekt)
-3. [Was ist das Ziel?](#was-ist-das-ziel)
-4. [Wie alles zusammenhängt](#wie-alles-zusammenhängt)
-5. [Was liegt in diesem Repository?](#was-liegt-in-diesem-repository)
-6. [Wie die einzelnen Teile funktionieren](#wie-die-einzelnen-teile-funktionieren)
-7. [Nachbauen Schritt für Schritt](#nachbauen-schritt-für-schritt)
-8. [Sicherheit](#sicherheit)
-9. [Offene Punkte](#offene-punkte)
-10. [Begriffe kurz erklärt](#begriffe-kurz-erklärt)
+1. [Was kann man damit machen?](#was-kann-man-damit-machen)
+2. [Passt das an meinen Ofen?](#passt-das-an-meinen-ofen)
+3. [Was braucht man zum Nachbauen?](#was-braucht-man-zum-nachbauen)
+4. [Warum gibt es dieses Projekt?](#warum-gibt-es-dieses-projekt)
+5. [Wie alles zusammenhängt](#wie-alles-zusammenhängt)
+6. [Was liegt in diesem Repository?](#was-liegt-in-diesem-repository)
+7. [Wie die einzelnen Teile funktionieren](#wie-die-einzelnen-teile-funktionieren)
+8. [Nachbauen Schritt für Schritt](#nachbauen-schritt-für-schritt)
+9. [Sicherheit](#sicherheit)
+10. [Offene Punkte](#offene-punkte)
+11. [Begriffe kurz erklärt](#begriffe-kurz-erklärt)
 
 ---
 
@@ -84,14 +84,6 @@ Was noch fehlt, steht unter [Offene Punkte](#offene-punkte).
 Viele ältere Gas-Raumheizer (Gasöfen, Konvektoren) haben nur einen Drehknopf am Gasventil: ✱ für die Zündflamme und 1 bis 7 für die Temperatur. Eine Uhr oder einen Zeitplan gibt es nicht. Wer morgens in ein warmes Zimmer kommen will, muss abends den Knopf hochdrehen und heizt die ganze Nacht durch, oder er steht früh auf und dreht von Hand.
 
 Moderne Thermostate kann man an so einen Ofen nicht einfach anschließen, und am Gasventil selbst darf und soll man als Laie nichts umbauen. Der einfachste sichere Weg ist deshalb: **Man lässt den Ofen, wie er ist, und dreht nur den Knopf automatisch**, so wie es ein Mensch auch tun würde.
-
-## Was ist das Ziel?
-
-- Der Ofen heizt nach einem **Wochenplan**, z. B. morgens um 6 Uhr auf Stufe 5, tagsüber Stufe 2, abends wieder Stufe 5.
-- Man kann die Stufe jederzeit **am Ofen** (zwei Tasten und ein Display) oder **im Browser** (Handy, PC) ändern.
-- Zusätzlich gibt es **Boost** (für eine Weile wärmer) und einen **Urlaubsmodus** (niedrige Stufe bis zu einem Rückkehrtag).
-- Es braucht **keine Cloud und kein Home Assistant**. Der Knopf hat eine eigene kleine Webseite im Heimnetz.
-- **Nichts am Gasofen wird umgebaut.** Der Motoraufsatz steckt auf dem Original-Knopf. Zieht man ihn ab, ist alles wie vorher.
 
 ---
 
@@ -138,7 +130,7 @@ Falls das Diagramm nicht angezeigt wird, hier dasselbe als Skizze:
            └──────────────────┘
 ```
 
-**So läuft es im Alltag ab:** Die Hauptplatine kennt die Uhrzeit (aus dem Internet) und den Wochenplan. Ist es Zeit für eine neue Stufe, dreht der Motor über zwei Zahnräder den Knopf auf die richtige Position. Das Display am Bedienteil zeigt die aktuelle Stufe, die Raumtemperatur und den nächsten Wechsel. Drückt man + oder −, dreht der Knopf sofort weiter, und diese Einstellung gilt bis zum nächsten Eintrag im Wochenplan. Mit dem optionalen Winkelsensor gilt dasselbe, wenn man den Knopf (an der Kappe) von Hand dreht.
+**So läuft es im Alltag ab:** Die Hauptplatine kennt die Uhrzeit (aus dem Internet) und den Wochenplan. Ist es Zeit für eine neue Stufe, dreht der Motor über zwei Zahnräder den Knopf auf die richtige Position. Das Display am Bedienteil zeigt die aktuelle Stufe, die Raumtemperatur und den nächsten Wechsel. Drückt man + oder −, dreht der Knopf sofort weiter, und das Gerät schaltet auf **Manuell**: Die Stufe bleibt, bis man den Wochenplan im Menü oder im Browser wieder einschaltet. Stellt man die Stufe im Browser um, gilt sie nur bis zum nächsten Eintrag im Wochenplan. Dasselbe gilt mit dem optionalen Winkelsensor, wenn man den Knopf (an der Kappe) von Hand dreht.
 
 ---
 
@@ -149,7 +141,7 @@ Falls das Diagramm nicht angezeigt wird, hier dasselbe als Skizze:
 | [`platinen/hauptplatine/`](platinen/hauptplatine) | `hauptplatine_Gerber.zip`, `hauptplatine_BOM_JLCPCB.csv`, `hauptplatine_CPL_JLCPCB.csv`, `hauptplatine.kicad_pcb` | Hauptplatine bestellen (fertig bestückt) oder in KiCad ansehen |
 | [`platinen/bedienteil/`](platinen/bedienteil) | dieselben vier Dateien für das Bedienteil | Bedienplatine bestellen |
 | [`platinen/generator/`](platinen/generator) | Python-Skripte für KiCad (`design_main.py`, `design_panel.py`, `build.py`, `route.py` …) und die Beschreibung des Entwurfs | Platinen neu erzeugen oder ändern (Pfade in den Skripten anpassen) |
-| [`3d-druck/stl/`](3d-druck/stl) | 12 STL-Dateien + `display_testrahmen.stl`, Kappe v0.4 (2 Dateien für zweifarbigen Druck), 2 Teile für den Winkelsensor | Gehäuse und Motoraufsatz drucken (selbst oder beim Druckdienst); Bedienteil-Gehäuse in Version 0.4. Im Unterordner [`bedienteil_v05/`](3d-druck/stl/bedienteil_v05) das kleinere Gehäuse v0.5b (Entwurf), sein Probedruck und die Kabelabdeckung, in [`kabelhalter/`](3d-druck/stl/kabelhalter) die Kabelhalter |
+| [`3d-druck/stl/`](3d-druck/stl) | 12 STL-Dateien + `display_testrahmen.stl`, Kappe v0.4 (2 Dateien für zweifarbigen Druck), 2 Teile für den Winkelsensor | Gehäuse und Motoraufsatz drucken (selbst oder beim Druckdienst); Bedienteil-Gehäuse in Version 0.4. Im Unterordner [`bedienteil_v05/`](3d-druck/stl/bedienteil_v05) das kleinere Gehäuse v0.5b, sein Probedruck und die Kabelabdeckung, in [`kabelhalter/`](3d-druck/stl/kabelhalter) die Kabelhalter |
 | [`3d-druck/step/`](3d-druck/step) | dieselben Teile als STEP | Teile in einem CAD-Programm ansehen oder anpassen |
 | [`3d-druck/cad/`](3d-druck/cad) | `bedienteil_gehaeuse.py`, `bedienteil_gehaeuse_v05.py`, `motoraufsatz.py`, `motoraufsatz_sensor.py`, `hauptplatine_gehaeuse.py`, `kabelabdeckung.py`, `kabelhalter.py`, `kabelhalter_binder.py`; dazu `bambu_projekt.py`, `export_web_v05.py`, `zrender.py` und `render_*.py` | CadQuery-Skripte für alle Druckteile (Bedienteil, Motoraufsatz und Winkelsensor prüfen auch auf Überschneidungen), Projektdateien für Bambu Studio und Vorschaubilder |
 | [`montage/`](montage) | 11 Montagebilder (PNG) und alle zusammen als PDF | Wo welche Gewindeeinsätze, Schrauben und Gewindestifte hinkommen |
@@ -202,7 +194,7 @@ Alle Maße wurden am echten Ofen gemessen. **Für einen anderen Ofen müssen die
 | Bauteil | Was es tut |
 |---|---|
 | **ESP32-C3-WROOM-02** (U1) | kleiner Computer mit WLAN. Darauf läuft die Firmware mit Uhr, Wochenplan und Webseite. |
-| **TMC2209** (U2) | Motortreiber. Er bekommt vom ESP32 nur „einen Schritt weiter“ und „Richtung“ und erzeugt daraus die Ströme für den Motor. Er arbeitet sehr leise (StealthChop) und teilt jeden Motorschritt in 8 kleine Schritte. |
+| **TMC2209** (U2) | Motortreiber. Er bekommt vom ESP32 nur „einen Schritt weiter“ und „Richtung“ und erzeugt daraus die Ströme für den Motor. Er arbeitet im SpreadCycle-Modus (mehr Kraft, leises Summen; auf das leisere StealthChop umschaltbar) und teilt jeden Motorschritt in 8 kleine Schritte. |
 | **K7803** (U3) | Spannungswandler: macht aus 12 V die 3,3 V für die Elektronik. |
 | **J1 „12V DC“** | Schraubklemme für das Netzteil (12 V, mindestens 1,5 A). |
 | **J2 „USB“** | USB-C zum ersten Aufspielen der Firmware. **Dabei muss auch das 12-V-Netzteil angeschlossen sein.** |
@@ -251,11 +243,11 @@ Ab Firmware 1.1.1 stellt die Firmware den Motorstrom über die UART-Verbindung e
 - **J2 „OLED“**: Anschluss für ein 2,42-Zoll-OLED-Display (128 × 64 Pixel, Controller SSD1309, I2C). Das Display wird separat gekauft.
 - **J1**: Netzwerkbuchse zur Hauptplatine.
 
-**Was das Display anzeigt:** Groß die aktuelle Stufe mit einem Balken, rechts die Raumtemperatur, unten der nächste Wechsel laut Wochenplan oder ein aktiver Boost bzw. Urlaub. Hält man beide Tasten gleichzeitig, öffnet sich ein kleines Menü.
+**Was das Display anzeigt:** Groß die aktuelle Stufe, rechts die Raumtemperatur, oben Uhrzeit und Luftfeuchte, unten der nächste Wechsel laut Wochenplan oder ein aktiver Boost bzw. Urlaub. Hält man beide Tasten gleichzeitig, öffnet sich ein kleines Menü.
 
 ![Alle Display-Ansichten](bilder/display_ansichten.png)
 
-*Die Bilder zeigen den Stand vor Firmware 1.4.0 (mit Balken, ohne halbe Stufen).*
+*Die Bilder zeigen den Stand vor Firmware 1.4.0 (mit Balken, ohne halbe Stufen und ohne Luftfeuchte). Wie es heute aussieht, zeigt das Foto ganz oben.*
 
 Die Bilder sind aus der Display-Programmierung der Firmware nachgebildet, mit derselben Schrift und denselben Positionen. Das echte Display kann je nach Modell etwas anders wirken.
 
@@ -328,10 +320,10 @@ Bevor die ganze Schale gedruckt wird (mehrere Stunden), deshalb erst **`display_
 |---|---|---|
 | v0.3 | 17.11.2026 | erste gedruckte Version |
 | **v0.4** | 05.12.2026 | **Tasterlöcher korrigiert**: In v0.3 war der Bezugspunkt des Taster-Bauteils im Platinenlayout (Anschluss 1) als Tastermitte verwendet worden. Die echte Tastermitte liegt 6,25 mm weiter rechts und 2,5 mm tiefer, genau in der Platinenmitte. Die Platine sitzt jetzt mittig, die Taster mittig unter dem Display. **Sichtfenster** 3 mm tiefer und 29,5 statt 31 mm hoch. Platinendome und Schraublöcher im Rückdeckel bei x = ±20 mm, Schiene (Schwalbenschwanz) mittig. Gitterhalter, Gegenplatte, Tasten und Displayklammern sind in der Form unverändert. |
-| v0.5 (Entwurf) | 10.12.2026 | **Kleiner:** 76 × 90 × 28,4 mm. Platine um 180° gedreht, Display vor der RJ45-Buchse, Kabel oben heraus, nur noch 4 Schrauben. |
-| v0.5b (Entwurf) | 14.12.2026 | Nach dem Probedruck: **Sichtfenster 2 mm höher** (oben verdeckte der Rahmen 1–2 mm des Bildes, unten sah man den schwarzen Glasrand). Schiene und Anschlag am Rückdeckel bündig mit der Oberkante, damit er stehend gedruckt werden kann. Geändert sind `schale`, `rueckdeckel` und `probedruck_schale`. |
+| v0.5 | 10.12.2026 | **Kleiner:** 76 × 90 × 28,4 mm. Platine um 180° gedreht, Display vor der RJ45-Buchse, Kabel oben heraus, nur noch 4 Schrauben. |
+| **v0.5b** (in Betrieb) | 14.12.2026 | Nach dem Probedruck: **Sichtfenster 2 mm höher** (oben verdeckte der Rahmen 1–2 mm des Bildes, unten sah man den schwarzen Glasrand). Schiene und Anschlag am Rückdeckel bündig mit der Oberkante, damit er stehend gedruckt werden kann. Geändert sind `schale`, `rueckdeckel` und `probedruck_schale`. |
 
-#### Gehäuse v0.5 (Entwurf): kleiner, Platine gedreht
+#### Gehäuse v0.5: kleiner, Platine gedreht
 
 ![Bedienteil-Gehäuse v0.5 am Gitter, im Schnitt und als Probedruck](bilder/bedienteil_v05.png)
 
@@ -394,8 +386,8 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Urlaub:** eine eigene, meist niedrige Stufe für eine Anzahl Tage; ab einer einstellbaren Uhrzeit am Rückkehrtag wird wieder normal geheizt.
 - **Menü am Bedienteil:** beide Tasten gleichzeitig halten. Es enthält Modus (Wochenplan / Manuell), Boost, Urlaub, Referenzfahrt und **Info**.
 - **Info-Seiten am Display** (Menü → Info, mit + / − blättern, beide Tasten = zurück): Netzwerk (IP, WLAN, Signal), Firmware (Version, Build-Zeit, ESPHome-Version), System (Laufzeit, letzter Neustart, Motortreiber, letzte Referenzfahrt, Uhrzeit), Sensoren, Winkel (Winkelsensor) und ab 1.9.0 Funk (Funk-Thermometer).
-- **Display schonen:** Nach jeder Bedienung ist das Display 60 Sekunden hell, dann gedimmt und nach weiteren 4 Minuten aus. Wer es dauernd ablesen möchte, schaltet unter Einstellungen → Anzeige „Gedimmt anlassen“ ein: Im eingestellten Zeitfenster (z. B. 07:00 bis 22:00) bleibt es dann gedimmt an, ausserhalb geht es wie gewohnt aus. Die gedimmte Helligkeit ist einstellbar. Weil der Kontrast allein bei diesen Displays kaum sichtbar dimmt, verkürzt die Firmware ab 1.3.1 im gedimmten Zustand zusätzlich die Vorladezeit der Pixel („Vorladung gedimmt“, 1 bis 15, kleiner = dunkler, Standard 2). Flackert das Bild, den Wert erhöhen; 15 entspricht dem Verhalten bis 1.3.0. Ein OLED altert mit jeder Stunde, in der es leuchtet, und stehende Elemente wie die Trennlinien brennen mit der Zeit leicht ein. Gedimmt geht das deutlich langsamer. Ist das Display aus, weckt der erste Tastendruck es nur (die Stufe ändert sich nicht); ist es gedimmt an, wirkt schon der erste Druck.
-- **Display im Urlaub und um Planwechsel (ab 1.5.0):** Im Urlaub bleibt das Display ohne Bedienung aus, auch im Zeitfenster von „Gedimmt anlassen“ (Schalter „Im Urlaub aus“, Standard an). Eine Taste weckt es wie immer. Läuft der Wochenplan, ist das Display vor und nach jedem Wechsel im Plan gedimmt an, standardmässig 10 Minuten („Gedimmt an um Planwechsel“, 0 bis 60 Minuten, 0 = nie). Bei einem Wechsel um 06:00 also von 05:50 bis 06:10, auch wenn es sonst aus wäre. Beides unter **Einstellungen → Anzeige**.
+- **Display schonen:** Nach jeder Bedienung ist das Display 60 Sekunden hell, dann gedimmt und nach weiteren 4 Minuten aus. Wer es dauernd ablesen möchte, schaltet unter Einstellungen → Anzeige „Gedimmt anlassen“ ein: Im eingestellten Zeitfenster (z. B. 07:00 bis 22:00) bleibt es dann gedimmt an, außerhalb geht es wie gewohnt aus. Die gedimmte Helligkeit ist einstellbar. Weil der Kontrast allein bei diesen Displays kaum sichtbar dimmt, verkürzt die Firmware ab 1.3.1 im gedimmten Zustand zusätzlich die Vorladezeit der Pixel („Vorladung gedimmt“, 1 bis 15, kleiner = dunkler, Standard 2). Flackert das Bild, den Wert erhöhen; 15 entspricht dem Verhalten bis 1.3.0. Ein OLED altert mit jeder Stunde, in der es leuchtet, und stehende Elemente wie die Trennlinien brennen mit der Zeit leicht ein. Gedimmt geht das deutlich langsamer. Ist das Display aus, weckt der erste Tastendruck es nur (die Stufe ändert sich nicht); ist es gedimmt an, wirkt schon der erste Druck.
+- **Display im Urlaub und um Planwechsel (ab 1.5.0):** Im Urlaub bleibt das Display ohne Bedienung aus, auch im Zeitfenster von „Gedimmt anlassen“ (Schalter „Im Urlaub aus“, Standard an). Eine Taste weckt es wie immer. Läuft der Wochenplan, ist das Display vor und nach jedem Wechsel im Plan gedimmt an, standardmäßig 10 Minuten („Gedimmt an um Planwechsel“, 0 bis 60 Minuten, 0 = nie). Bei einem Wechsel um 06:00 also von 05:50 bis 06:10, auch wenn es sonst aus wäre. Beides unter **Einstellungen → Anzeige**.
 - **Einstellungen sichern (ab 1.4.1):** Unter **Einstellungen → Einstellungen sichern** lassen sich Wochenplan und alle Einstellungen als Datei speichern und wieder laden. Beim Laden setzt die Seite nur die Werte, die abweichen, und fragt vorher nach. Vor jedem Firmware-Update über die Weboberfläche sichert sie automatisch (als Datei und im Browser). Fehlen nach dem Neustart Werte, bietet sie „Wiederherstellen“ an. Nicht gesichert werden die aktuelle Stufe, laufender Boost oder Urlaub, der Testmodus und die Kalibrierung des Winkelsensors (die macht die nächste Referenzfahrt).
 - **Verlauf (ab 1.7.0):** Karte „Verlauf“ auf der Startseite mit den letzten 24 Stunden, 3, 7 oder 14 Tagen: Raumtemperatur (Stundenmittel), Stufe (jeder Wechsel minutengenau) und wie lange der Brenner lief. Antippen zeigt die Werte einer Stunde. Gespeichert wird im Gerät, höchstens einmal pro Stunde und bei jedem Stufenwechsel; Neustart und Update übersteht er. Braucht die Uhrzeit aus dem Internet.
 - **Funk-Thermometer (ab 1.9.0, optional):** siehe [Abschnitt 8](#8-das-funk-thermometer-optional). Ohne Thermometer ändert sich nichts.
@@ -409,57 +401,13 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Update über den Browser:** neue Firmware als OTA-Datei direkt in der Weboberfläche hochladen, ohne USB-Kabel und ohne dass ESPHome im selben Netz laufen muss.
 - **Diagnose im Web:** Firmware-Version mit Build-Zeit, ESPHome-Version, Grund des letzten Neustarts, Motortreiber (UART), Motorposition, WLAN, Laufzeit und – mit Winkelsensor – Sensorstatus, Stellung laut Sensor und Zähler für Handbedienung und Nachfahren.
 
-#### Versionen der Firmware
-
-Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Weboberfläche unter Diagnose.
-
-| Version | Datum | Änderungen |
-|---|---|---|
-| vor 1.1.0 | 27.–28.11.2026 | Grundfunktionen: Wochenplan, manuell übersteuern, Boost, Urlaub, Menü am Bedienteil, eigene Weboberfläche mit Login. **Referenzfahrt ohne Endschalter** gegen den Anschlag ✱ mit reduziertem Strom. **Testmodus** für den Motor ohne Aufsatz. **Firmware-Update über die Weboberfläche** (OTA-Datei). |
-| 1.1.0 | 30.11.2026 | **Info-Menü** am Display mit 4 Seiten (Netzwerk, Firmware, System, Sensoren). **Versionsnummer** und Build-Zeit. Diagnose im Web: ESPHome-Version, Grund des letzten Neustarts, Zeitpunkt der letzten Referenzfahrt. |
-| 1.1.1 | 09.12.2026 | Abhilfe, weil der Knopf Richtung 1 schwergängig ist (Motor blieb zwischen 3 und 1 stehen und ratterte, die Referenzfahrt setzte dort einen falschen Nullpunkt): **Referenzfahrt jetzt gegen den Anschlag 7** (leichte Richtung). **Stufen nur noch 1–7**, ✱ wird nicht mehr angefahren (alte Planeinträge `=0` gelten als 1). **Motorstrom per UART** in mA statt über den Widerstand R9 („Strom Fahren“ 1100 mA, „Strom Referenz“ und „Strom Test“ 800 mA, höchstens 1400 mA). Schalter **SpreadCycle** (mehr Kraft). Getrenntes Tempo: **„Tempo hoch“** 300 und **„Tempo runter“** 150 Schritte/s. Neue Mechanik-Werte ab Anschlag 7: „Position Stufe 7“, „Schritte je Stufe“, „Grenze Richtung 1“. |
-| 1.2.0 | 09.12.2026 | **Display gedimmt anlassen:** Schalter „Display gedimmt an“ mit Zeitfenster („Display an von“ / „bis“, auch über Mitternacht), einstellbare „Helligkeit gedimmt“. Ist das Display gedimmt an, wirkt schon der erste Tastendruck. |
-| **1.3.0** | 09.12.2026 | **Optionaler Winkelsensor AS5600** (J7): Drehen von Hand erkennen und als Stufe übernehmen, Ankunftsprüfung nach jeder Fahrt mit Nachfahren und Meldung „Motor blockiert?“, Referenzfahrt hält am Anschlag an und kalibriert den Sensor, danach Start ohne Referenzfahrt und keine tägliche Referenzfahrt mehr. Neue Info-Seite „Winkel“, Einstellungen und Diagnose im Web. Ohne Sensor verhält sich 1.3.0 wie 1.2.0. |
-| **1.3.1** | 10.12.2026 | **Stärker dimmen:** Im gedimmten Zustand verkürzt die Firmware zusätzlich die Vorladezeit der OLED-Pixel (neue Einstellung „Vorladung gedimmt“, 1–15, Standard 2), weil der Kontrast allein kaum sichtbar dimmt. „Helligkeit gedimmt“ geht jetzt ab 0 %. Beim Aufwecken gilt wieder die volle Vorladung. |
-| **1.4.0** | 10.12.2026 | **Halbe Stufen** (1½ … 6½) überall: Wochenplan (`17:00=3.5`), Tasten (+/− je ½), Boost- und Urlaubsstufe, Handbedienung mit Winkelsensor. **Display:** ½ als Bruch neben der grossen Stufe, die Balken entfallen. **Weboberfläche:** Regler in halben Stufen mit − und + statt der 7 Knöpfe; Tagesplan und Urlaub in halben Schritten. |
-| **1.4.1** | 10.12.2026 | **Einstellungen sichern und laden** (nur Weboberfläche): Wochenplan und alle Einstellungen als Datei sichern und wieder laden. Vor jedem Firmware-Update über die Weboberfläche sichert die Seite automatisch und bietet nach dem Neustart „Wiederherstellen“ an, falls Werte fehlen. Die Gerätefunktionen sind unverändert. |
-| **1.5.0** | 11.12.2026 | **Display im Urlaub aus:** Ohne Bedienung bleibt es im Urlaub aus, auch im Zeitfenster (Schalter „Im Urlaub aus“). **Display an um Planwechsel:** Bei laufendem Wochenplan ist es vor und nach jedem Wechsel gedimmt an (Standard ±10 Minuten, einstellbar 0–60). Beide Werte sind in der Sicherung enthalten. |
-| **1.5.1** | 14.12.2026 | **Tasten getauscht** für das Bedienteil-Gehäuse v0.5 (Bedienplatine um 180° gedreht): PLUS jetzt an GPIO8, MINUS an GPIO2. Die Pins stehen in `heizung.yaml` unter `substitutions` (`pin_plus`, `pin_minus`). Sonst unverändert. |
-| **1.6.0** | 15.12.2026 | **Schalter „Tasten tauschen“** (Einstellungen → Bedienteil): tauscht PLUS und MINUS ohne neu zu kompilieren. Standard an, passend zum Gehäuse v0.5; für Gehäuse v0.4 ausschalten. Die Pins im YAML sind wieder wie auf der Platine (GPIO2 PLUS, GPIO8 MINUS). Der Schalter ist in der Sicherung enthalten. |
-| **1.7.0** | 20.12.2026 | **Verlauf** der letzten 14 Tage auf der Startseite: Raumtemperatur je Stunde, jeder Stufenwechsel, Brennerzeit; Zeiträume 24 h / 3 / 7 / 14 Tage. Im hellen Design sind gewählte Knöpfe hell statt dunkelblau. (Kompiliert nicht mit ESPHome 2026.12, dafür 1.8.0 nehmen.) |
-| **1.8.0** | 20.12.2026 | **Modus Wochenplan / Manuell** deutlicher: Menüpunkt „Modus“ am Display, Karte „Modus“ im Web mit Erklärung. Im Modus Manuell verstellt der Plan nichts mehr, auch nicht während eines Urlaubs, und nach dem Urlaub kommt die zuletzt gewählte Stufe zurück. Kompiliert mit **ESPHome 2026.12** (Fehler „'hz' was not declared“ behoben). |
-| **1.9.0** | 21.12.2026 | **Funk-Thermometer ThermoPro TP357S** (optional, Bluetooth LE): Solange es sendet, kommen Raumtemperatur und Luftfeuchte von ihm, sonst vom Bedienteil. Sucht das Thermometer selbst oder nimmt eine eingetragene MAC. Neue Karte in den Einstellungen, Info-Seite 6 „Funk“, Hinweis „Thermometer?“ am Display, wenn es ausbleibt. Der SHT40 im Bedienteil heisst jetzt „Temperatur Bedienteil“. Sicherung mit 42 Werten. |
-| **1.10.0** | 22.12.2026 | **Planeintrag „Manuell“:** Ein Wechsel im Wochenplan kann „Manuell“ sein (`17:00=M`); bis zum nächsten Wechsel mit Stufe verstellt der Plan nichts, Tasten und Drehen von Hand gelten bis dorthin. Im Web je Wechsel eine Taste „M“, der Abschnitt ist in der Tagesleiste gestreift; Display-Fusszeile „> Manuell“ bzw. rechts „manuell“. Enthält 1.9.0. |
-| **1.10.1** | 22.12.2026 | Der Schalter **„Funk-Thermometer“ schaltet Bluetooth ganz ein und aus** (vorher nur die Suche) und ist **ab Werk aus**. Ohne Funk-Thermometer läuft Bluetooth also gar nicht. |
-| **1.11.0** | 29.12.2026 | **Taste schaltet auf Manuell:** Drückt man im Modus Wochenplan + oder − am Bedienteil, gilt ab dann der Modus Manuell, der Plan verstellt nichts mehr (Hinweis „Manueller Modus“ am Display). Zurück auf Wochenplan über Menü → „Modus“ oder im Browser. Der Druck, der nur das Display weckt, und das Menü ändern den Modus nicht; Browser und Drehen am Knopf verhalten sich wie bisher. |
-| **1.12.0** | 30.12.2026 | **Planvorlagen:** 5 Plätze für ganze Wochenpläne mit Namen (z. B. „Normal“, „Ferien“), im Browser speichern, laden, umbenennen und löschen. Die Vorlagen liegen im Gerät und sind in der Sicherung enthalten (47 Werte). Am Bedienteil ändert sich nichts. |
-| **1.13.0** | 30.12.2026 | **Luftfeuchte am Display:** oben rechts mit Tropfen-Symbol, die Uhrzeit steht jetzt links davon. Der Wert kommt vom Funk-Thermometer, sonst vom Bedienteil. Ohne Funksignal steht dort „Thermometer?“. Die Display-Nachbildung im Browser zeigt dasselbe. |
-
-**Beim Update beachten:**
-
-- **Von 1.1.0 oder älter auf 1.1.1 oder neuer:** Die Mechanik-Werte zählen jetzt ab dem Anschlag 7 und haben neue Namen. Alte Werte werden nicht übernommen, es gelten die Startwerte (Position Stufe 7 30, Schritte je Stufe 211, Grenze Richtung 1 1500). Danach einmal [abgleichen](#schritt-6-firmware-aufspielen). Ein Planeintrag mit Stufe ✱ (`=0`) wird als Stufe 1 gefahren.
-- **Auf 1.2.0:** nichts zu tun; „Display gedimmt an“ ist zuerst aus.
-- **Auf 1.3.0:** nichts zu tun, solange kein Winkelsensor angeschlossen ist. Nach dem Einbau des Sensors einmal eine Referenzfahrt starten (Menü oder Web), damit er kalibriert wird.
-- **Auf 1.4.0:** Die gerade gültige Stufe wird intern neu gespeichert (in halben Stufen). Nach dem Update gilt deshalb einmal die Stufe aus dem Wochenplan; eine Übersteuerung von Hand muss man gegebenenfalls neu setzen. Wochenplan, Boost- und Urlaubsstufe bleiben erhalten.
-- **Auf 1.3.1:** nichts zu tun. Gedimmt ist das Display jetzt deutlich dunkler; wem das zu dunkel ist oder wenn es flackert, „Vorladung gedimmt“ erhöhen (15 = wie vorher).
-- **Auf 1.4.1 oder neuer:** Normalerweise bleiben Wochenplan und Einstellungen bei einem Update über WLAN (OTA) erhalten. Gelöscht werden sie, wenn man per USB mit der Datei im „Factory format“ flasht oder den Speicher löscht. Weil die Seite bis 1.4.0 noch nicht selbst sichert, vor diesem Update Wochenplan und Einstellungen notieren oder abfotografieren. Danach einmal unter Einstellungen „Sichern“ drücken; ab dann sichert die Seite vor jedem Update selbst.
-- **Auf 1.5.0:** nichts zu tun. Im Urlaub ist das Display jetzt ohne Bedienung aus, und mit Wochenplan ist es 10 Minuten vor und nach jedem Wechsel gedimmt an. Wer das nicht möchte, schaltet „Im Urlaub aus“ ab bzw. stellt „Gedimmt an um Planwechsel“ auf 0.
-- **Auf 1.5.1:** nur mit dem Bedienteil-Gehäuse v0.5. Wer noch ein Gehäuse v0.4 oder älter hat, trägt in `heizung.yaml` unter `substitutions` wieder `pin_plus: GPIO2` und `pin_minus: GPIO8` ein, sonst sind + und − vertauscht.
-- **Auf 1.6.0:** „Tasten tauschen“ ist zuerst an (richtig für Gehäuse v0.5). Wer noch ein Gehäuse v0.4 oder älter hat, schaltet es unter Einstellungen → Bedienteil aus.
-- **Auf 1.7.0 oder neuer:** nichts zu tun. Der Verlauf beginnt leer und füllt sich stündlich. Mit ESPHome 2026.12 oder neuer gleich 1.8.0 oder neuer nehmen.
-- **Auf 1.8.0:** nichts zu tun. Der Menüpunkt „Zeitplan“ heisst jetzt „Modus“; intern ist es weiter der Schalter „Zeitplan“, gespeicherter Zustand und alte Sicherungen passen.
-- **Auf 1.9.0:** nichts zu tun, solange kein Funk-Thermometer da ist (die Firmware sucht dann nur im Hintergrund; wer das nicht will, schaltet „Funk-Thermometer“ in den Einstellungen aus, oder gleich 1.10.1 nehmen, dort ist es ab Werk aus). Bluetooth macht die Firmware grösser: beim Kompilieren in der Zeile „Flash: …%“ nachsehen, ob sie noch passt.
-- **Auf 1.10.1:** Das Funk-Thermometer ist ab Werk aus. Wer es nutzen will, schaltet es unter Einstellungen → Funk-Thermometer ein. War es mit 1.9.0 oder 1.10.0 schon eingeschaltet, bleibt es an.
-- **Auf 1.11.0:** nichts zu tun. Nach einem Tastendruck am Bedienteil bleibt der Wochenplan aus, bis man ihn wieder einschaltet (Menü → „Modus“ oder im Browser).
-- **Auf 1.12.0:** nichts zu tun, der Wochenplan bleibt. Es gibt noch keine Vorlagen; den jetzigen Plan am besten gleich mit „Speichern als …“ als „Normal“ ablegen.
-- **Auf 1.13.0:** nichts zu tun.
-- **Auf 1.10.0:** nichts zu tun, bestehende Wochenpläne bleiben gleich. Eine Sicherung mit „M“ im Plan lässt sich in älteren Firmware-Versionen nicht sinnvoll laden.
+**Alle Versionen** mit Änderungen und Hinweisen zum Update stehen in [`firmware/VERSIONEN.md`](firmware/VERSIONEN.md).
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
 
 ![Screenshots der Weboberfläche](bilder/weboberflaeche.jpg)
 
-*Stand vor Firmware 1.4.0: Seit 1.4.0 wählt man die Stufe mit einem Regler in halben Schritten.*
+*Stand vor Firmware 1.4.0. Die heutige Startseite und den Wochenplan zeigt das Bild ganz oben.*
 
 Die Screenshots sind mit der echten Weboberfläche aus `firmware/heizung_ui.js` aufgenommen, aber mit simulierten Gerätedaten (entstanden, bevor die Hardware lief). Ist das Handy auf helles Design eingestellt, erscheint die Oberfläche hell.
 
@@ -605,7 +553,7 @@ Alle Schritte gibt es auch als Bilder: [Montageanleitung mit Bildern](#montagean
 
 Die Bilder sind direkt aus den Druckdateien erzeugt. Farben: **gelb** = Gewindeeinsatz, **blau / lila** = Schraube, **rot** = Gewindestift, gestrichelter Pfeil = Richtung, in der das Teil eingesetzt wird. Alle Bilder zusammen zum Ausdrucken: [`montage/Montageanleitung_Heizungsknopf.pdf`](montage/Montageanleitung_Heizungsknopf.pdf).
 
-**Bedienteil (Gehäuse v0.4)**
+**Bedienteil (Gehäuse v0.4; die Unterschiede bei v0.5 stehen [hier](#gehäuse-v05-kleiner-platine-gedreht))**
 
 | | |
 |---|---|
@@ -666,19 +614,12 @@ Die Bilder sind direkt aus den Druckdateien erzeugt. Farben: **gelb** = Gewindee
 
 ## Offene Punkte
 
-Die Hardware ist vollständig: Alle Teile sind geliefert, zusammengebaut und funktionieren (30. November 2026). Erledigt sind damit auch der erste Aufbau und der Hardware-Test. Umgesetzt sind außerdem die Übersetzung 34 : 22 als Startwerte, die Referenzfahrt ohne Endschalter (ab Firmware 1.1.1 gegen den Anschlag 7, weil der Knopf Richtung 1 schwergängig ist) und der stromlose Motor im Stillstand.
+Die Hardware ist gebaut und in Betrieb, die Firmware 1.13.0 läuft am Ofen. Noch offen:
 
-Noch offen:
-
-- **Bedienteil-Gehäuse v0.4 drucken:** zuerst den Display-Testrahmen drucken und prüfen, ob das Sichtfenster genau passt, dann Schale und Rückdeckel drucken.
-- **Firmware: Stufen immer aus derselben Richtung anfahren**, weil Kappe und Zahnräder etwas Spiel haben.
-- **Firmware am Ofen testen** (1.6.0, enthält die Motor-Änderungen aus 1.1.1): Kommt der Motor mit 1,1 A, SpreadCycle und 150 Schritten/s sicher von 3 nach 1? Sonst „Strom Fahren“ bis 1400 mA erhöhen oder „Tempo runter“ weiter senken.
-- **Feinabgleich im Alltag:** Position Stufe 7 und die Schritte je Stufe an den Markierungen nachstellen, falls eine Stufe nicht genau getroffen wird.
-- **Kappe v0.4 drucken** und aufsetzen.
-- **Display-Verhalten von 1.5.0 im Alltag prüfen:** Ist das Display im Urlaub aus und um die Planwechsel gedimmt an? Ist gedimmt um die Wechsel hell genug, oder soll es dort hell sein?
-- **Funk-Thermometer testen (Firmware 1.9.0):** Passt die Firmware mit Bluetooth noch in den Speicher („Flash: …%“ beim Kompilieren)? Wird das TP357S gefunden, und bleibt das WLAN stabil? Am PC getestet ist nur die Logik ([`firmware/test/funk_test.cpp`](firmware/test/funk_test.cpp)).
-- **Firmware 1.7.0 bis 1.10.0 am Gerät prüfen:** Füllt sich der Verlauf stündlich? Funktioniert das Umschalten Wochenplan / Manuell am Display? Bleibt im Abschnitt „Manuell“ des Plans die Stufe stehen?
-- **Winkelsensor einbauen und testen:** Firmware 1.3.0 ist fertig, aber noch nicht mit Sensor am Ofen getestet (der Sensor ist bestellt). Die Logik ist am PC simuliert ([`firmware/test/`](firmware/test)). Kompiliert und am Ofen erprobt ist 1.3.0 noch nicht.
+- **Montageanleitung für das Bedienteil-Gehäuse v0.5:** Die Montagebilder zeigen noch v0.4.
+- **Genauer anfahren:** Kappe und Zahnräder haben etwas Spiel. Die Firmware soll jede Stufe immer aus derselben Richtung anfahren.
+- **Winkelsensor einbauen und am Ofen testen:** Bisher ist die Logik nur am PC simuliert ([`firmware/test/`](firmware/test)).
+- **Funk-Thermometer am Gerät testen:** Wird das TP357S gefunden, und bleibt das WLAN stabil?
 
 ---
 
