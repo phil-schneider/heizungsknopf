@@ -82,8 +82,9 @@ Was noch fehlt, steht unter [Offene Punkte](#offene-punkte).
 8. [Nachbauen Schritt für Schritt](#nachbauen-schritt-für-schritt)
 9. [Sicherheit](#sicherheit)
 10. [Offene Punkte](#offene-punkte)
-11. [Begriffe kurz erklärt](#begriffe-kurz-erklärt)
-12. [Lizenz](#lizenz)
+11. [Ideen für Verbesserungen](#ideen-für-verbesserungen)
+12. [Begriffe kurz erklärt](#begriffe-kurz-erklärt)
+13. [Lizenz](#lizenz)
 
 ---
 
@@ -628,6 +629,18 @@ Die Hardware ist gebaut und in Betrieb, die Firmware 1.13.0 läuft am Ofen. Noch
 - **Genauer anfahren:** Kappe und Zahnräder haben etwas Spiel. Die Firmware soll jede Stufe immer aus derselben Richtung anfahren.
 - **Winkelsensor einbauen und am Ofen testen:** Bisher ist die Logik nur am PC simuliert ([`firmware/test/`](firmware/test)).
 - **Funk-Thermometer am Gerät testen:** Wird das TP357S gefunden, und bleibt das WLAN stabil?
+
+---
+
+## Ideen für Verbesserungen
+
+Das Gerät läuft, aber für eine nächste Version gibt es Wünsche. Noch ist nichts davon umgesetzt, Mithilfe ist willkommen:
+
+- **Besseres Display**, eventuell mit Touch
+- **Mehr Tasten** für die direkte Bedienung
+- **Lichtsensor**, damit sich die Helligkeit des Displays dem Raum anpasst
+- **Bewegungssensor**, damit das Display angeht, wenn jemand davorsteht
+- **Kleineres Gehäuse** für das Bedienteil
 
 ---
 
