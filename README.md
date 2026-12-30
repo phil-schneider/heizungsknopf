@@ -3,11 +3,11 @@
 <table>
   <tr>
     <td align="center" valign="top" width="50%"><img src="bilder/gasofen.jpg" alt="Das Gasventil des Ofens mit dem Drehknopf ✱ und 1 bis 7, ohne Aufsatz"></td>
-    <td align="center" valign="top" width="50%"><img src="bilder/gasofen_mit_aufsatz.jpg" alt="Fotomontage: derselbe Ofen mit dem Motoraufsatz auf dem Drehknopf, Teile farbig markiert"></td>
+    <td align="center" valign="top" width="50%"><img src="bilder/gasofen_mit_aufsatz.jpg" alt="Derselbe Ofen mit dem Motoraufsatz auf dem Drehknopf: Kappe mit den Stufen 1 bis 7, Zahnräder und Motor"></td>
   </tr>
   <tr>
-    <td align="center"><em>Heute: das Gasventil mit dem Drehknopf (✱ und 1–7)</em></td>
-    <td align="center"><em>Fotomontage mit dem Motoraufsatz (Erläuterung der Farben im Bild)</em></td>
+    <td align="center"><em>Vorher: das Gasventil mit dem Drehknopf (✱ und 1–7)</em></td>
+    <td align="center"><em>Nachher: mit dem Motoraufsatz, Kappe v0.4 mit Skala</em></td>
   </tr>
 </table>
 
