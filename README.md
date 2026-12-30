@@ -48,19 +48,12 @@ Gebaut und ausgemessen ist es für **einen** Gas-Raumheizer mit dem Ventil **SIT
 | Lötkolben | für wenige Lötstellen und die Gewindeeinsätze |
 | PC mit USB | zum ersten Aufspielen der Firmware, spätere Updates gehen im Browser ([Schritt 6](#schritt-6-firmware-aufspielen)) |
 
-**Was es gekostet hat** (November 2026, mit Versand, gerundet):
+**Kosten:** Platinen und Kleinteile gibt es nur in Mindestmengen, sie reichen für 2 bis 5 Geräte. Am meisten lohnt es sich deshalb, gemeinsam zu bauen:
 
-| Was | Preis |
-|---|---|
-| Hauptplatine: 5 Stück, davon 2 bestückt (JLCPCB, 71 US-Dollar) | 65 € |
-| Platine für das Bedienteil: 5 Stück, alle bestückt (JLCPCB, 49 US-Dollar) | 44 € |
-| Druckteile aus ASA vom Druckdienst | 62 € |
-| Display, Schrauben, Gewindeeinsätze | 40 € |
-| Motor, Temperaturfühler, Kabel | 33 € |
-| RJ45-Buchsen | 13 € |
-| **Zusammen** | **rund 260 €** |
+- **rund 170 € pro Gerät**, wenn man zwei baut und die Teile drucken lässt
+- **rund 110 € pro Gerät** plus Filament, wenn man zwei baut und selbst druckt
 
-Netzteil (12 V) und Patchkabel waren schon da und kommen gegebenenfalls dazu. Bei den Platinen und Kleinteilen bleibt einiges übrig: Wer sich mit anderen zusammentut, selbst druckt oder Schrauben schon hat, zahlt weniger.
+Gerechnet mit Preisen vom November 2026, mit Versand, ohne Netzteil und Patchkabel. Wer nur ein Gerät baut, zahlt mehr, hat dann aber Platinen, Schrauben und Gewindeeinsätze übrig.
 
 ➡️ **[Zur Anleitung Schritt für Schritt](#nachbauen-schritt-für-schritt)**
 
