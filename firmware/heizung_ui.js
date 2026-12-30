@@ -1,6 +1,6 @@
 // Heizungs-Knopf – eigene Weboberfläche (wird von ESPHome als /0.js ausgeliefert), ab 1.7.0 mit Verlauf, ab 1.8.0 Modus Wochenplan / Manuell,
 // ab 1.9.0 Funk-Thermometer (ThermoPro TP357S), ab 1.10.0 Wechsel „Manuell“ im Wochenplan (Text „17:00=M“),
-// ab 1.12.0 Planvorlagen (ganze Wochenpläne mit Namen speichern und laden)
+// ab 1.12.0 Planvorlagen (ganze Wochenpläne mit Namen speichern und laden), ab 1.13.0 Luftfeuchte in der Display-Nachbildung
 // Nutzt die ESPHome-REST-Schnittstelle und den Ereignisstrom /events.
 (() => {
   const WT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -430,7 +430,7 @@
 
   // ---------- Darstellung ----------
   function oled() {
-    const s = st.s || 0, t = num('sensor/Raumtemperatur', NaN);
+    const s = st.s || 0, t = num('sensor/Raumtemperatur', NaN), f = num('sensor/Luftfeuchte', NaN);
     let fuss;
     if (st.tm) fuss = '🔧 Testmodus<small>' + Math.round(num('sensor/Knopfwinkel', 0)) + '°</small>';
     else if (st.hl) fuss = 'Referenzfahrt…';
@@ -444,7 +444,8 @@
     else if (st.nt) fuss = '◷ ' + (st.nd ? st.nd + ' ' : '') + st.nt + ' → ' + (st.ns === 0 ? 'Manuell' : 'Stufe ' + stufeKomma(st.ns));
     else fuss = '◷ kein Wechsel';
     const uhr = st.t ? hhmm(st.t) : '--:--';
-    return '<div class="oled"><div class="ok"><span>' + (verbunden ? '▂▄▆' : '✕') + '</span>' + (st.fk === 3 ? '<span class="om2">Thermometer?</span>' : '') + '<span>' + uhr + '</span></div>' +
+    return '<div class="oled"><div class="ok"><span>' + (verbunden ? '▂▄▆' : '✕') + '</span><span class="ouhr">' + uhr + '</span><span>' +
+      (st.fk === 3 ? 'Thermometer?' : '<svg width="8" height="12" viewBox="0 0 8 12"><path fill="#f3f7ff" d="M4 0C5 3 8 5.5 8 8a4 4 0 0 1-8 0C0 5.5 3 3 4 0"/></svg> ' + (isNaN(f) ? '--' : Math.round(f)) + ' %') + '</span></div>' +
       '<div class="om"><b>' + stufeGross(s) + '</b><em>' + (isNaN(t) ? '--' : t.toFixed(1).replace('.', ',')) + '°</em></div>' +
       '<div class="of">' + fuss + '</div></div>';
   }
@@ -896,7 +897,7 @@
   .seg{display:flex;background:var(--feld);border:1px solid var(--rand);border-radius:22px;padding:2px}
   .seg button{flex:1;border:1px solid transparent;background:none;border-radius:20px;padding:9px}.seg .an{background:#173246;border-color:var(--akz);color:var(--akz);font-weight:600}
   .oled{background:#050505;color:#f3f7ff;border-radius:10px;padding:10px 12px;font-family:"DejaVu Sans",Verdana,sans-serif}
-  .ok{display:flex;justify-content:space-between;font-size:14px;border-bottom:2px solid #f3f7ff;padding-bottom:4px}.ok span:first-child{font-size:10px;letter-spacing:-1px}
+  .ok{display:flex;justify-content:space-between;font-size:14px;border-bottom:2px solid #f3f7ff;padding-bottom:4px}.ok span:first-child{font-size:10px;letter-spacing:-1px}.ok .ouhr{margin:0 auto 0 15%}
   .om{display:flex;align-items:flex-end;gap:10px;padding:6px 0 8px;border-bottom:2px solid #f3f7ff}.om b{font-size:72px;line-height:.95;display:flex;align-items:flex-start}.fr{display:inline-flex;flex-direction:column;align-items:center;font-size:26px;line-height:1.05;margin:8px 0 0 4px}.fr i{font-style:normal}.fr i:first-child{border-bottom:3px solid #f3f7ff;padding:0 2px}
   .om em{font-style:normal;font-size:44px;margin-left:auto;line-height:1.1}.bk{display:flex;align-items:flex-end;gap:4px;padding-bottom:6px}
   .bk i{width:6px;border:1.5px solid #f3f7ff;box-sizing:border-box}.bk i.v{background:#f3f7ff}

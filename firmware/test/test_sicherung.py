@@ -241,6 +241,10 @@ with sync_playwright() as p:
     neu = log()[n_log:]
     pruefe([(x["id"], x["m"]) for x in neu] == [("switch/Zeitplan", "turn_on")], "Modus: Wochenplan schaltet „Zeitplan“ ein")
     pruefe("✓ Wochenplan" in pg.inner_text("#hz") and pg.inner_text(".sub").startswith("Wochenplan aktiv"), "Modus: zurück auf Wochenplan")
+    # ab 1.13.0: Kopfzeile der Display-Nachbildung: Uhrzeit, dann Luftfeuchte
+    ok = pg.locator(".oled .ok span").all_inner_texts()
+    f = str(round(float(st()["sensor/Luftfeuchte"]))) + " %"
+    pruefe(len(ok) == 3 and ":" in ok[1] and ok[2].strip() == f, "Display-Nachbildung: Uhrzeit links, Luftfeuchte rechts: " + str(ok))
     # ab 1.9.0: Funk-Thermometer ohne Signal -> Untertitel und Display-Nachbildung
     req("/switch/Funk-Thermometer/turn_on", "POST")
     req("/_funk_weg", "POST")

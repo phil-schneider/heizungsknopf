@@ -44,6 +44,7 @@ def default_state():
     s["text/Funk MAC"] = ""                                             # ab 1.9.0: leer = sucht
     s["text_sensor/Funk Zustand"] = "sucht …"
     s["sensor/Temperatur Bedienteil"] = 24.6
+    s["sensor/Luftfeuchte"] = 42                                         # ab 1.13.0 in der Display-Nachbildung
     s["text_sensor/Firmware"] = "1.9.0 (20.12.2026 23:00)"
     # ab 1.7.0: Verlauf (Format siehe hz::vl_text); zwei Stunden mit 20,5 / 21,0 °C, ein Wechsel auf Stufe 3
     h = int(time.time()) // 3600 - 2

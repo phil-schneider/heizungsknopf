@@ -56,7 +56,7 @@ Am Ofen selbst wird nichts verändert: Der Aufsatz wird nur auf den vorhandenen 
 | Montageanleitung | ✅ 11 Bilder in [`montage/`](montage) |
 | Kaufteile (Motor, Display, Fühler, Buchsen, Schrauben) | ✅ alles da |
 | Funk-Thermometer ThermoPro TP357S (optional) | 🔄 Firmware 1.9.0 fertig, Thermometer gekauft, noch nicht am Gerät getestet |
-| Firmware | ✅ Version 1.12.0: Planvorlagen (ganze Wochenpläne speichern und laden), Taste am Bedienteil schaltet auf Manuell, Planeintrag „Manuell“ im Wochenplan, Funk-Thermometer (optional), Verlauf der letzten 14 Tage, Modus Wochenplan / Manuell, Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten per Schalter tauschbar (für Bedienteil-Gehäuse v0.5), optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
+| Firmware | ✅ Version 1.13.0: Luftfeuchte am Display, Planvorlagen (ganze Wochenpläne speichern und laden), Taste am Bedienteil schaltet auf Manuell, Planeintrag „Manuell“ im Wochenplan, Funk-Thermometer (optional), Verlauf der letzten 14 Tage, Modus Wochenplan / Manuell, Referenzfahrt gegen den Anschlag 7, Stufen 1–7 in halben Schritten, Motorstrom per Software einstellbar, Testmodus, Info-Menü, Update über die Weboberfläche mit automatischer Sicherung der Einstellungen, Display-Zeitfenster, stärkeres Dimmen, Display im Urlaub aus und an um Planwechsel, Tasten per Schalter tauschbar (für Bedienteil-Gehäuse v0.5), optionaler Winkelsensor (Handbedienung erkennen, Ankunft prüfen, Start ohne Referenzfahrt) |
 | Zusammenbau | ✅ fertig |
 | Test der Hardware | ✅ alles funktioniert |
 
@@ -433,6 +433,7 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 | **1.10.1** | 22.12.2026 | Der Schalter **„Funk-Thermometer“ schaltet Bluetooth ganz ein und aus** (vorher nur die Suche) und ist **ab Werk aus**. Ohne Funk-Thermometer läuft Bluetooth also gar nicht. |
 | **1.11.0** | 29.12.2026 | **Taste schaltet auf Manuell:** Drückt man im Modus Wochenplan + oder − am Bedienteil, gilt ab dann der Modus Manuell, der Plan verstellt nichts mehr (Hinweis „Manueller Modus“ am Display). Zurück auf Wochenplan über Menü → „Modus“ oder im Browser. Der Druck, der nur das Display weckt, und das Menü ändern den Modus nicht; Browser und Drehen am Knopf verhalten sich wie bisher. |
 | **1.12.0** | 30.12.2026 | **Planvorlagen:** 5 Plätze für ganze Wochenpläne mit Namen (z. B. „Normal“, „Ferien“), im Browser speichern, laden, umbenennen und löschen. Die Vorlagen liegen im Gerät und sind in der Sicherung enthalten (47 Werte). Am Bedienteil ändert sich nichts. |
+| **1.13.0** | 30.12.2026 | **Luftfeuchte am Display:** oben rechts mit Tropfen-Symbol, die Uhrzeit steht jetzt links davon. Der Wert kommt vom Funk-Thermometer, sonst vom Bedienteil. Ohne Funksignal steht dort „Thermometer?“. Die Display-Nachbildung im Browser zeigt dasselbe. |
 
 **Beim Update beachten:**
 
@@ -451,6 +452,7 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 - **Auf 1.10.1:** Das Funk-Thermometer ist ab Werk aus. Wer es nutzen will, schaltet es unter Einstellungen → Funk-Thermometer ein. War es mit 1.9.0 oder 1.10.0 schon eingeschaltet, bleibt es an.
 - **Auf 1.11.0:** nichts zu tun. Nach einem Tastendruck am Bedienteil bleibt der Wochenplan aus, bis man ihn wieder einschaltet (Menü → „Modus“ oder im Browser).
 - **Auf 1.12.0:** nichts zu tun, der Wochenplan bleibt. Es gibt noch keine Vorlagen; den jetzigen Plan am besten gleich mit „Speichern als …“ als „Normal“ ablegen.
+- **Auf 1.13.0:** nichts zu tun.
 - **Auf 1.10.0:** nichts zu tun, bestehende Wochenpläne bleiben gleich. Eine Sicherung mit „M“ im Plan lässt sich in älteren Firmware-Versionen nicht sinnvoll laden.
 
 **So sieht die Weboberfläche aus:** Man öffnet sie im Browser auf dem Handy oder PC (`http://heizung.local`). Auf der Startseite stellt man die Stufe ein und sieht dieselbe Anzeige wie am Display. Darunter folgen Boost, Urlaub und der Wochenplan. Tippt man auf einen Tag, kann man dessen Wechsel bearbeiten und auf andere Tage übernehmen.
@@ -486,7 +488,7 @@ Der Fühler SHT40 sitzt im Bedienteil am Gitter direkt vor dem Ofen und misst do
 | **Einschalten** | ab Firmware 1.10.1 ist das Funk-Thermometer ab Werk aus, Bluetooth ist dann ganz abgeschaltet. Unter **Einstellungen → Funk-Thermometer** den Schalter „Funk-Thermometer benutzen“ einschalten. |
 | **Einrichten** | danach nichts weiter zu tun: Ist keine MAC eingetragen, hört die Firmware 15 s zu und übernimmt das stärkste ThermoPro TP3xx in der Nähe. Am Display erscheint „Funk-Thermometer gefunden“. Ein bestimmtes Gerät trägt man unter **Einstellungen → Funk-Thermometer** mit seiner MAC ein (z. B. aus der App nRF Connect); „Neu suchen“ leert das Feld. |
 | **Welche Temperatur gilt?** | Solange in den letzten 10 Minuten ein Wert ankam, die des Thermometers – am Display, auf der Startseite und im Verlauf, ebenso die Luftfeuchte. Sonst wieder die des Bedienteils (mit „Temperatur-Korrektur Bedienteil“). |
-| **Ausfall** | Kommt 10 Minuten lang nichts, steht oben im Display „Thermometer?“ und im Web „(Bedienteil, Funk-Thermometer ohne Signal)“. |
+| **Ausfall** | Kommt 10 Minuten lang nichts, steht oben rechts im Display „Thermometer?“ statt der Luftfeuchte und im Web „(Bedienteil, Funk-Thermometer ohne Signal)“. |
 | **Info und Diagnose** | Info-Seite 6 „Funk“: Zustand, Gerät, Werte, Signal, Batterie und wann der letzte Wert kam. Dieselben Werte in den Einstellungen. |
 | **Ausschalten** | Schalter „Funk-Thermometer“ aus: Bluetooth ist ganz abgeschaltet (ab 1.10.1; bei 1.9.0 und 1.10.0 stoppte nur die Suche), Temperatur vom Bedienteil wie bis 1.8.0. Der Zustand bleibt über Neustarts erhalten. |
 

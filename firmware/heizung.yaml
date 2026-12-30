@@ -83,7 +83,8 @@
 #  mit (kein Koppeln, die ThermoPro-App funktioniert weiter). Solange Werte ankommen, sind „Raumtemperatur“
 #  und „Luftfeuchte“ (Display, Web, Verlauf) die Werte des Thermometers. Kommt 10 min lang nichts,
 #  gilt wieder der SHT40 im Bedienteil (mit „Temperatur Korrektur“); das Display zeigt dann oben
-#  „Thermometer?“. Ohne Thermometer arbeitet die Firmware wie 1.8.0.
+#  rechts „Thermometer?“ statt der Luftfeuchte (die steht dort ab 1.13.0, die Uhrzeit links davon).
+#  Ohne Thermometer arbeitet die Firmware wie 1.8.0.
 #   - Gerät: Text „Funk MAC“ (Web → Einstellungen → Funk-Thermometer). Leer = automatisch suchen:
 #     Die Firmware hört 15 s lang zu und übernimmt das stärkste TP3xx in der Nähe. „Funk neu suchen“
 #     leert das Feld. Die MAC kann auch von Hand eingetragen werden (z. B. aus nRF Connect).
@@ -122,7 +123,7 @@
 
 substitutions:
   name: heizung
-  version: "1.12.0"       # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.13.0"       # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
   speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
   homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
@@ -2789,14 +2790,26 @@ display:
       it.filled_rectangle(3, 4, 2, 5);
       it.filled_rectangle(6, 1, 2, 8);
       if (!wlan) it.line(0, 0, 9, 9);
-      if (zeit_ok) it.strftime(127, 0, id(f_mini), TextAlign::TOP_RIGHT, "%H:%M", now);
-      else it.print(127, 0, id(f_mini), TextAlign::TOP_RIGHT, "--:--");
+      // ab 1.13.0: Uhrzeit links der Mitte (endet vor x = 60, damit rechts „Thermometer?“ Platz hat), rechts Luftfeuchte
+      if (zeit_ok) it.strftime(29, 0, id(f_mini), TextAlign::TOP_LEFT, "%H:%M", now);
+      else it.print(29, 0, id(f_mini), TextAlign::TOP_LEFT, "--:--");
       // ab 1.9.0: Funk-Thermometer eingerichtet, aber seit 10 min nichts gehört -> Wert vom Bedienteil
       {
         const bool f_an = id(funk_sw).state;
         if (hz::funk_zustand(f_an, hz::mac_zahl(id(funk_mac).state) != 0, hz::funk_frisch(f_an, id(funk_ms), millis())) ==
-            hz::FUNK_WEG)
-          it.print(58, 0, id(f_mini), TextAlign::TOP_CENTER, "Thermometer?");
+            hz::FUNK_WEG) {
+          it.print(127, 0, id(f_mini), TextAlign::TOP_RIGHT, "Thermometer?");
+        } else {
+          char f[16] = "-- %";
+          if (id(feuchte).has_state() && !std::isnan(id(feuchte).state))
+            snprintf(f, sizeof(f), "%d %%", (int) lroundf(id(feuchte).state));
+          it.print(127, 0, id(f_mini), TextAlign::TOP_RIGHT, f);
+          int fx, fy, fw, fh;
+          it.get_text_bounds(127, 0, f, id(f_mini), TextAlign::TOP_RIGHT, &fx, &fy, &fw, &fh);
+          // Tropfen 5 x 8 px: je Zeile Einzug links; Breite = 5 - 2 * Einzug
+          static const uint8_t einzug[8] = {2, 2, 1, 1, 0, 0, 0, 1};
+          for (int i = 0; i < 8; i++) it.horizontal_line(fx - 8 + einzug[i], 1 + i, 5 - 2 * einzug[i]);
+        }
       }
       it.horizontal_line(0, 11, 128);
 
