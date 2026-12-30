@@ -634,13 +634,21 @@ Die Hardware ist gebaut und in Betrieb, die Firmware 1.13.0 läuft am Ofen. Noch
 
 ## Ideen für Verbesserungen
 
-Das Gerät läuft, aber für eine nächste Version gibt es Wünsche. Noch ist nichts davon umgesetzt, Mithilfe ist willkommen:
+Das Gerät läuft, aber für eine nächste Version gibt es Wünsche. Noch ist nichts davon umgesetzt, Mithilfe ist willkommen.
 
-- **Besseres Display**, eventuell mit Touch
-- **Mehr Tasten** für die direkte Bedienung
-- **Lichtsensor**, damit sich die Helligkeit des Displays dem Raum anpasst
-- **Bewegungssensor**, damit das Display angeht, wenn jemand davorsteht
-- **Kleineres Gehäuse** für das Bedienteil
+**Neues Bedienteil mit Touch-Display**
+
+- **Alles in einem Gerät:** ein besseres Display mit Touch und eigenem ESP32. Die Sensoren sitzen mit im Gehäuse.
+- **Mehr direkt am Ofen bedienen:** Tasten auf dem Bildschirm statt nur + und −, z. B. für Modus, Boost und Urlaub
+- **Lichtsensor:** Die Helligkeit des Displays passt sich dem Raum an.
+- **Radarsensor:** Das Display geht an, wenn jemand davorsteht. Ein Infrarot-Melder könnte durch die Wärme des Ofens falsch auslösen.
+- **Kleineres Gehäuse**
+
+**Neue Funktionen in der Firmware**
+
+- **Wunschtemperatur statt Stufe:** Man stellt z. B. 21 °C ein, und das Gerät wählt die Stufe selbst. Den Messwert kann das Funk-Thermometer im Raum liefern.
+- **Nachricht aufs Handy**, z. B. wenn der Motor blockiert oder das Funk-Thermometer ausfällt
+- **Home Assistant als Option:** für alle, die es schon nutzen. Ohne soll es weiter genauso funktionieren.
 
 ---
 
