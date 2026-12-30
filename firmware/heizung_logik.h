@@ -103,6 +103,49 @@ inline void parse_tag(int tag, const std::string &s) {
   }
 }
 
+// ---------- Planvorlagen (ab 1.12.0) ----------
+// Eine Vorlage ist ein ganzer Wochenplan mit Namen in einem Text: "Name|Mo.Di.Mi.Do.Fr.Sa.So".
+// Je Wechsel 3 Zeichen (Alphabet A–Z a–z 0–9 - _, höchstwertiges zuerst): Minute × 16 + Halbstufe
+// (2 … 14, 0 = „Manuell“). Höchstens 40 Byte Name + 1 + 7 × 18 + 6 = 173 Zeichen. Leer = Platz frei.
+// Schreiben macht die Weboberfläche (vlCode in heizung_ui.js), hier wird nur gelesen.
+// Füllt tage[] mit Texten wie in „Plan Mo“ … „Plan So“; false = leer oder ungültig (tage unbrauchbar).
+inline bool vorlage_lesen(const std::string &s, std::string tage[7]) {
+  const size_t p = s.find('|');
+  if (p == std::string::npos || p == 0) return false;
+  int tag = 0, n = 0;
+  for (int d = 0; d < 7; d++) tage[d].clear();
+  size_t i = p + 1;
+  while (i < s.size()) {
+    if (s[i] == '.') {
+      if (++tag > 6) return false;
+      n = 0;
+      i++;
+      continue;
+    }
+    if (i + 3 > s.size() || ++n > MAX_WECHSEL) return false;
+    int w = 0;
+    for (int k = 0; k < 3; k++) {
+      const char c = s[i + k];
+      int v;
+      if (c >= 'A' && c <= 'Z') v = c - 'A';
+      else if (c >= 'a' && c <= 'z') v = c - 'a' + 26;
+      else if (c >= '0' && c <= '9') v = c - '0' + 52;
+      else if (c == '-') v = 62;
+      else if (c == '_') v = 63;
+      else return false;
+      w = w * 64 + v;
+    }
+    const int minute = w >> 4, hs = w & 15;
+    if (minute >= 1440 || (hs != PLAN_MANUELL && (hs < HS_MIN || hs > HS_MAX))) return false;
+    char b[24];
+    snprintf(b, sizeof(b), "%s%02d:%02d=", tage[tag].empty() ? "" : " ", minute / 60, minute % 60);
+    tage[tag] += b;
+    tage[tag] += hs == PLAN_MANUELL ? std::string("M") : hs_text(hs, false);
+    i += 3;
+  }
+  return tag == 6;
+}
+
 inline bool hat_plan() {
   for (int d = 0; d < 7; d++)
     if (plan[d].n > 0) return true;

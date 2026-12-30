@@ -1,5 +1,6 @@
 // Heizungs-Knopf – eigene Weboberfläche (wird von ESPHome als /0.js ausgeliefert), ab 1.7.0 mit Verlauf, ab 1.8.0 Modus Wochenplan / Manuell,
-// ab 1.9.0 Funk-Thermometer (ThermoPro TP357S), ab 1.10.0 Wechsel „Manuell“ im Wochenplan (Text „17:00=M“)
+// ab 1.9.0 Funk-Thermometer (ThermoPro TP357S), ab 1.10.0 Wechsel „Manuell“ im Wochenplan (Text „17:00=M“),
+// ab 1.12.0 Planvorlagen (ganze Wochenpläne mit Namen speichern und laden)
 // Nutzt die ESPHome-REST-Schnittstelle und den Ereignisstrom /events.
 (() => {
   const WT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -8,7 +9,7 @@
   let st = {};             // geparster Status (JSON vom Gerät)
   let seite = 'start';     // 'start' | 'einst'
   let verbunden = false;
-  let dlg = null;          // offener Dialog: {typ:'tag'|'urlaub', …}
+  let dlg = null;          // offener Dialog: {typ:'tag'|'urlaub'|'vl'|'vs', …}
   let angebot = null;      // ab 1.4.1: nach einem Update weichen Werte von der Sicherung ab {b, diffs}
   let offenSeit = 0;       // Zeitpunkt, seit dem der Ereignisstrom (wieder) verbunden ist
 
@@ -47,7 +48,8 @@
   // Alles, was man selbst einstellt. Nicht dabei: aktuelle Stufe, Boost/Urlaub-Restzeit, Testmodus und die
   // Kalibrierung des Winkelsensors (die macht die nächste Referenzfahrt). „Richtung umkehren“ steht am Ende,
   // weil danach eine Referenzfahrt nötig ist. Werte, die eine neue Firmware nicht mehr kennt, werden übersprungen.
-  const SICH = WT.map((w) => 'text/Plan ' + w).concat([
+  const VL = [1, 2, 3, 4, 5];                                              // ab 1.12.0: Plätze für Planvorlagen
+  const SICH = WT.map((w) => 'text/Plan ' + w).concat(VL.map((n) => 'text/Vorlage ' + n), [
     'switch/Zeitplan',
     'number/Boost Dauer', 'number/Boost Stufe', 'number/Urlaub Stufe', 'time/Urlaub Heizen ab',
     'number/Helligkeit', 'number/Helligkeit gedimmt', 'number/Vorladung gedimmt',
@@ -74,7 +76,7 @@
       case 'number': { const x = typeof v === 'number' ? v : parseFloat(v); return isFinite(x) ? x : undefined; }
       case 'switch': return typeof v === 'boolean' ? v : undefined;
       case 'time': { const m = /^(\d{1,2}):(\d{2})/.exec(String(v)); return m && +m[1] < 24 && +m[2] < 60 ? p2(+m[1]) + ':' + m[2] : undefined; }
-      case 'text': return typeof v === 'string' && v.length <= 60 ? v : undefined;
+      case 'text': return typeof v === 'string' && v.length <= (/^text\/Vorlage /.test(id) ? 180 : 60) ? v : undefined;
     }
     return undefined;
   }
@@ -184,8 +186,8 @@
   }
   const planTxt = (arr) => arr.slice().sort((a, b) => a.min - b.min).map((w) => p2(Math.floor(w.min / 60)) + ':' + p2(w.min % 60) + '=' + w.l).join(' ');
   const planTag = (d) => parsePlan(val('text/Plan ' + WT[d], ''));
-  function letzteStufeVor(d) {            // Stufe, die um 00:00 von Tag d gilt
-    for (let b = 1; b <= 7; b++) { const p = planTag((d - b + 7) % 7); if (p.length) return p[p.length - 1].l; }
+  function letzteStufeVor(d, tagVon = planTag) {            // Stufe, die um 00:00 von Tag d gilt
+    for (let b = 1; b <= 7; b++) { const p = tagVon((d - b + 7) % 7); if (p.length) return p[p.length - 1].l; }
     return null;
   }
   function leiste(arr, start, hoch) {
@@ -200,6 +202,70 @@
       h += '<div style="width:' + b + '%;background:' + (leer ? 'var(--feld)' : farbe(w.l)) + ';color:' + (w.l >= 4 ? '#111' : '#ddd') + '">' + (b > 6 && !leer ? stufeTxt(w.l) : '') + '</div>';
     });
     return h + '</div>';
+  }
+
+  // ---------- Planvorlagen (ab 1.12.0) ----------
+  // Text je Platz: "Name|Mo.Di.Mi.Do.Fr.Sa.So", je Wechsel 3 Zeichen (Minute × 16 + Halbstufe, 0 = Manuell).
+  // Gleiches Format wie hz::vorlage_lesen in heizung_logik.h. Leer = Platz frei.
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const vlCode = (woche) => woche.map((arr) => arr.map((w) => { const x = w.min * 16 + (istM(w.l) ? 0 : Math.round(w.l * 2)); return B64[x >> 12] + B64[(x >> 6) & 63] + B64[x & 63]; }).join('')).join('.');
+  const woche = () => WT.map((w, d) => planTag(d));                       // aktueller Plan
+  function vlLesen(n) {                   // -> {n, name, code, woche} oder null (frei/ungültig)
+    const txt = String(val('text/Vorlage ' + n, '') || ''), p = txt.indexOf('|');
+    if (p < 1) return null;
+    const code = txt.slice(p + 1), tage = code.split('.');
+    if (tage.length !== 7 || tage.some((t) => !/^([A-Za-z0-9_-]{3}){0,6}$/.test(t))) return null;
+    return { n, name: txt.slice(0, p), code, woche: tage.map((t) => (t.match(/.{3}/g) || []).map((c) => {
+      const x = [...c].reduce((a, z) => a * 64 + B64.indexOf(z), 0);
+      return { min: x >> 4, l: x & 15 ? (x & 15) / 2 : 'M' };
+    })) };
+  }
+  const vlAlle = () => VL.map(vlLesen).filter(Boolean);
+  // Welche Vorlage gilt? Die zuletzt geladene; passt sie nicht mehr zum Plan, eine andere, die genau passt.
+  function vlAktiv() {
+    const code = vlCode(woche()), alle = vlAlle(), letzte = alle.find((v) => v.n === num('number/Vorlage aktiv', 0));
+    const v = letzte && letzte.code === code ? letzte : alle.find((x) => x.code === code) || letzte;
+    return v ? { v, gleich: v.code === code } : null;
+  }
+  // Name säubern: ohne „|“ und Steuerzeichen, höchstens 20 Zeichen und 40 Byte
+  function vlName(s) {
+    let z = [...String(s || '').replace(/[|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, 20);
+    while (new TextEncoder().encode(z.join('')).length > 40) z.pop();
+    return z.join('').trim();
+  }
+  const vlSetzen = (n, txt) => post('text', 'Vorlage ' + n, 'set', { value: txt });
+  function vlVorschau(w) {
+    return '<div class="vlw">' + w.map((arr, d) => '<small>' + WT[d] + '</small>' + leiste(arr, letzteStufeVor(d, (i) => w[i]), 9)).join('') + '</div>';
+  }
+  function ladenDialog() {
+    const alle = vlAlle(), a = vlAktiv();
+    let h = '<div class="blatt"><h2>Planvorlagen<a data-a="zu">✕</a></h2>';
+    if (!alle.length) h += '<p>Noch keine Vorlage gespeichert.</p><p class="kl">Mit „Speichern als …“ den jetzigen Wochenplan unter einem Namen ablegen, z. B. „Normal“. Danach den Plan ändern und als „Ferien“ speichern.</p>';
+    alle.forEach((v) => {
+      const akt = a && a.v.n === v.n;
+      h += '<div class="vlk"><div class="kt">' + esc(v.name) + (akt ? '<span>' + (a.gleich ? '✓ aktiv' : 'geladen, Plan seither geändert') + '</span>' : '') + '</div>' + vlVorschau(v.woche) +
+        '<div class="zl"><button class="pr" data-a="vll" data-v="' + v.n + '"' + (akt && a.gleich ? ' disabled' : '') + '>Laden</button>' +
+        '<button data-a="vlu" data-v="' + v.n + '">Umbenennen</button><button class="rot" data-a="vlx" data-v="' + v.n + '">Löschen</button></div></div>';
+    });
+    return h + '<p class="kl">' + alle.length + ' von ' + VL.length + ' Plätzen belegt.</p></div>';
+  }
+  function speichernDialog() {
+    const alle = vlAlle(), voll = alle.length >= VL.length;
+    let h = '<div class="blatt"><h2>Plan speichern<a data-a="zu">✕</a></h2>';
+    if (voll) h += '<p>Alle ' + VL.length + ' Plätze sind belegt. Eine Vorlage überschreiben oder vorher eine löschen.</p>';
+    else h += '<p class="kl">Neue Vorlage (höchstens 20 Zeichen)</p><input type="text" id="hz-vn" class="vln" maxlength="20" autocomplete="off" placeholder="z. B. Ferien">' +
+      '<button class="voll pr" data-a="vsn">Als neue Vorlage speichern</button>';
+    if (alle.length) {
+      h += '<div class="kt" style="margin-top:16px">Vorhandene überschreiben</div>';
+      alle.forEach((v) => (h += '<div class="ez"><span>' + esc(v.name) + '</span><button class="kl" data-a="vso" data-v="' + v.n + '">Überschreiben</button></div>'));
+    }
+    return h + '</div>';
+  }
+  // jetzigen Plan auf Platz n ablegen; danach ist diese Vorlage die aktive (gleicher Plan: Gerät ändert nichts)
+  async function vlSpeichern(n, name) {
+    const txt = name + '|' + vlCode(woche());
+    dlg = null; zeichneDlg();
+    if (await vlSetzen(n, txt) && await setNum('Vorlage aktiv', n)) meldung('„' + name + '“ gespeichert');
   }
 
   // ---------- Verlauf (ab 1.7.0) ----------
@@ -447,6 +513,11 @@
     const heute = (jetzt.getDay() + 6) % 7, pos = ((jetzt.getHours() * 60 + jetzt.getMinutes()) / 1440) * 100;
     h += verlauf();                      // ab 1.7.0
     h += '<div class="k"><div class="kt">Wochenplan<span>' + (st.zp ? 'antippen zum Bearbeiten' : 'ruht (Modus Manuell) · bearbeiten') + '</span></div>';
+    if (S['number/Vorlage aktiv']) {     // ab 1.12.0: Planvorlagen
+      const a = vlAktiv();
+      h += '<p class="vlz">Vorlage: <b>' + (a ? esc(a.v.name) + '</b>' + (a.gleich ? '' : ' (geändert)') : 'keine</b>') + '</p>' +
+        '<div class="zl vlb"><button data-a="vl">Laden …</button><button data-a="vs">Speichern als …</button></div>';
+    }
     for (let d = 0; d < 7; d++) {
       const p = planTag(d);
       h += '<div class="tag' + (d === heute ? ' heute' : '') + '" data-a="tag" data-v="' + d + '"><b>' + WT[d] + '</b><div class="tl">' + leiste(p, letzteStufeVor(d), 20) +
@@ -633,12 +704,12 @@
   const plane = () => { if (!geplant) { geplant = true; setTimeout(zeichne, 80); } };
   function zeichneDlg() {
     dlgEl.className = dlg ? 'an' : '';
-    dlgEl.innerHTML = dlg ? (dlg.typ === 'tag' ? tagDialog() : urlaubDialog()) : '';
+    dlgEl.innerHTML = dlg ? ({ tag: tagDialog, urlaub: urlaubDialog, vl: ladenDialog, vs: speichernDialog })[dlg.typ]() : '';
   }
   function dlgLesen() {     // Eingabefelder in den Dialog-Zustand übernehmen
     if (!dlg) return;
     if (dlg.typ === 'tag') dlgEl.querySelectorAll('input[data-w]').forEach((i) => { const [a, b] = i.value.split(':'); if (b !== undefined) dlg.arr[+i.dataset.w].min = +a * 60 + +b; });
-    else { const z = document.getElementById('hz-uz'); if (z && z.value) dlg.zeit = z.value; }
+    else if (dlg.typ === 'urlaub') { const z = document.getElementById('hz-uz'); if (z && z.value) dlg.zeit = z.value; }
   }
 
   // ---------- Aktionen ----------
@@ -720,6 +791,41 @@
         if (ok) meldung('Gespeichert');
         break;
       }
+      // Planvorlagen (ab 1.12.0)
+      case 'vl': case 'vs': dlg = { typ: a }; zeichneDlg(); break;
+      case 'vll': {
+        const x = vlLesen(+v), akt = vlAktiv();
+        if (!x) break;
+        const offen = woche().some((t) => t.length) && !(akt && akt.gleich);     // jetziger Plan ist in keiner Vorlage gespeichert
+        if (!confirm('Vorlage „' + x.name + '“ laden?\n\n' + (offen ? 'Achtung: Der jetzige Wochenplan ist' + (akt ? ' gegenüber „' + akt.v.name + '“ geändert und' : '') + ' nicht als Vorlage gespeichert und geht verloren.' : 'Sie ersetzt den jetzigen Wochenplan.'))) break;
+        dlg = null; zeichneDlg();
+        if (await setNum('Vorlage aktiv', x.n)) meldung('„' + x.name + '“ geladen' + (st.zp ? '' : ' – ruht (Modus Manuell)'));
+        break;
+      }
+      case 'vlu': {
+        const x = vlLesen(+v); if (!x) break;
+        const roh = prompt('Neuer Name (höchstens 20 Zeichen)', x.name); if (roh === null) break;
+        const name = vlName(roh);
+        if (!name) { meldung('Bitte einen Namen eingeben'); break; }
+        if (vlAlle().some((y) => y.n !== x.n && y.name.toLowerCase() === name.toLowerCase())) { meldung('Diesen Namen gibt es schon'); break; }
+        if (name !== x.name && await vlSetzen(x.n, name + '|' + x.code)) meldung('Umbenannt');
+        break;
+      }
+      case 'vlx': {
+        const x = vlLesen(+v);
+        if (x && confirm('Vorlage „' + x.name + '“ löschen?\n\nDer jetzige Wochenplan bleibt, wie er ist.') && await vlSetzen(x.n, '')) meldung('Gelöscht');
+        break;
+      }
+      case 'vsn': {
+        const name = vlName(document.getElementById('hz-vn').value);
+        if (!name) { meldung('Bitte einen Namen eingeben'); break; }
+        const da = vlAlle().find((y) => y.name.toLowerCase() === name.toLowerCase());
+        if (da) { if (confirm('„' + da.name + '“ gibt es schon. Überschreiben?')) await vlSpeichern(da.n, da.name); break; }
+        const frei = VL.find((n) => !vlLesen(n));
+        if (frei) await vlSpeichern(frei, name);
+        break;
+      }
+      case 'vso': { const x = vlLesen(+v); if (x && confirm('„' + x.name + '“ mit dem jetzigen Wochenplan überschreiben?')) await vlSpeichern(x.n, x.name); break; }
       // Urlaub
       case 'um': { dlgLesen(); const d = new Date(dlg.jahr, dlg.monat + +v, 1); dlg.jahr = d.getFullYear(); dlg.monat = d.getMonth(); zeichneDlg(); break; }
       case 'ud': dlgLesen(); dlg.tage = +v; zeichneDlg(); break;
@@ -819,6 +925,9 @@
   .kal .heute{outline:1px solid var(--grau);border-radius:50%}.kal .zw{background:#173246}.kal .ziel{background:var(--akz);color:#06131c;font-weight:700;border-radius:0 18px 18px 0}
   #hz-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#333;color:#fff;padding:10px 18px;border-radius:20px;opacity:0;transition:.2s;z-index:20;pointer-events:none}#hz-toast.an{opacity:1}
   .hinw{border:1px solid var(--or)}
+  .k .vlz{margin:0 0 8px}.vlb{margin-bottom:10px}.vlb button{padding:8px}button:disabled{opacity:.45;cursor:default}
+  .vlk{border-top:1px solid var(--rand);padding:12px 0}.vlk .kt{margin-bottom:6px}.vlk .zl{gap:8px}.vlk .zl button{padding:9px 4px;font-size:14px}.vln{width:100%;box-sizing:border-box;padding:11px}
+  .vlw{display:grid;grid-template-columns:20px 1fr;gap:2px 8px;align-items:center;margin-bottom:10px}.vlw small{color:var(--grau);font-size:10px;line-height:1.1}.vlw .leiste div{font-size:0}
   input.mac{width:150px;font-family:ui-monospace,Menlo,monospace;font-size:13px;text-transform:uppercase}.ok .om2{font-size:11px;align-self:center}
   .vseg{margin-bottom:12px}.vseg button{padding:9px 2px;white-space:nowrap}
   .vkz{display:flex;gap:8px;margin-bottom:14px}.vkz div{flex:1;background:var(--feld);border-radius:10px;padding:7px 9px}.vkz b{display:block;font-size:16px;white-space:nowrap}.vkz small{color:var(--grau);font-size:11px}
@@ -887,6 +996,7 @@
       d._t = Date.now();
       S[d.id] = d;
       if (d.id === 'text_sensor/Status') { try { st = JSON.parse(d.value || d.state); } catch (x) { /* ignorieren */ } }
+      if (dlg && dlg.typ === 'vl' && /^(text\/(Vorlage|Plan) |number\/Vorlage)/.test(d.id)) zeichneDlg();   // ab 1.12.0
       plane();
     });
     zeichne();

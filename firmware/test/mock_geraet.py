@@ -37,6 +37,9 @@ def default_state():
                  "Funk-Thermometer": False,                             # ab 1.9.0, ab 1.10.1 ab Werk aus
                  "Testmodus": False, "Richtung umkehren": False, "SpreadCycle": True}.items():
         s["switch/" + k] = v
+    s["number/Vorlage aktiv"] = 0                                       # ab 1.12.0: Planvorlagen
+    for i in range(1, 6):
+        s["text/Vorlage %d" % i] = ""
     s["sensor/Raumtemperatur"] = 21.4
     s["text/Funk MAC"] = ""                                             # ab 1.9.0: leer = sucht
     s["text_sensor/Funk Zustand"] = "sucht …"
@@ -86,6 +89,27 @@ def status_json():
     return json.dumps({"fk": funk_zustand(), "s": STATE["number/Stufe"], "b": STATE["number/Stufe"], "zp": 1 if STATE["switch/Zeitplan"] else 0,
                        "ov": 0, "be": 0, "ue": 0, "t": int(time.time()), "h": 1, "hl": 0, "hf": 0, "tu": 1, "tm": 0,
                        "nd": "", "nt": "17:00" if STATE["switch/Zeitplan"] else "", "ns": 5 if STATE["switch/Zeitplan"] else -1, "as": 0, "ak": 0, "hd": 0, "bl": 0, "pm": 0, **STATUS_EXTRA})
+
+
+B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+
+def vorlage_laden(nr):       # ab 1.12.0, wie Skript vorlage_laden / hz::vorlage_lesen
+    txt = STATE.get("text/Vorlage %d" % nr, "")
+    if "|" not in txt:
+        return
+    for w, t in zip(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], txt.split("|", 1)[1].split(".")):
+        aus = []
+        for i in range(0, len(t), 3):
+            x = 0
+            for c in t[i:i + 3]:
+                x = x * 64 + B64.index(c)
+            m, hs = x >> 4, x & 15
+            aus.append("%02d:%02d=%s" % (m // 60, m % 60, "M" if hs == 0 else "%g" % (hs / 2)))
+        k, neu = "text/Plan " + w, " ".join(aus)
+        if STATE[k] != neu:
+            STATE[k] = neu
+            push(ev(k, neu))
 
 
 def push(d):
@@ -197,6 +221,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(404, "no entity")
         if dom == "number":
             STATE[id_] = float(val)
+            if name == "Vorlage aktiv":
+                vorlage_laden(int(float(val)))
         elif dom == "switch":
             STATE[id_] = meth == "turn_on"
         elif dom == "time":

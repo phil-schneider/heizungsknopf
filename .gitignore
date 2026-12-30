@@ -18,6 +18,8 @@ firmware/test/flash.txt
 firmware/test/modus_test
 firmware/test/funk_test
 firmware/test/verlauf_test
+firmware/test/vorlage_test
+firmware/test/test_ausgabe/
 firmware/test/__pycache__/
 
 # CAD- und Vorschau-Skripte (erzeugt)

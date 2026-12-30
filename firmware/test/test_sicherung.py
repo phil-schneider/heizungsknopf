@@ -14,8 +14,8 @@ from playwright.sync_api import sync_playwright
 B = "http://127.0.0.1:8765"
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "test_ausgabe")
 os.makedirs(OUT, exist_ok=True)
-ANZAHL = 42          # Werte in der Sicherung (1.4.1: 37, ab 1.5.0 dazu Display aus im Urlaub, Display um Wechsel,
-                     # ab 1.6.0 Tasten tauschen, ab 1.9.0 Funk-Thermometer und Funk MAC)
+ANZAHL = 47          # Werte in der Sicherung (1.4.1: 37, ab 1.5.0 dazu Display aus im Urlaub, Display um Wechsel,
+                     # ab 1.6.0 Tasten tauschen, ab 1.9.0 Funk-Thermometer und Funk MAC, ab 1.12.0 Vorlage 1 … 5)
 
 
 def req(path, method="GET", data=None):
