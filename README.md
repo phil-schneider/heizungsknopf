@@ -48,7 +48,19 @@ Gebaut und ausgemessen ist es für **einen** Gas-Raumheizer mit dem Ventil **SIT
 | Lötkolben | für wenige Lötstellen und die Gewindeeinsätze |
 | PC mit USB | zum ersten Aufspielen der Firmware, spätere Updates gehen im Browser ([Schritt 6](#schritt-6-firmware-aufspielen)) |
 
-**Kosten:** Die Druckteile vom Druckdienst und alle Kaufteile haben mit Versand rund 150 € gekostet (November 2026). Dazu kommen die zwei Platinen, das 12-V-Netzteil und das Patchkabel. Wer selbst druckt und Schrauben schon hat, zahlt weniger.
+**Was es gekostet hat** (November 2026, mit Versand, gerundet):
+
+| Was | Preis |
+|---|---|
+| Hauptplatine: 5 Stück, davon 2 bestückt (JLCPCB, 71 US-Dollar) | 65 € |
+| Platine für das Bedienteil: 5 Stück, alle bestückt (JLCPCB, 49 US-Dollar) | 44 € |
+| Druckteile aus ASA vom Druckdienst | 62 € |
+| Display, Schrauben, Gewindeeinsätze | 40 € |
+| Motor, Temperaturfühler, Kabel | 33 € |
+| RJ45-Buchsen | 13 € |
+| **Zusammen** | **rund 260 €** |
+
+Netzteil (12 V) und Patchkabel waren schon da und kommen gegebenenfalls dazu. Bei den Platinen und Kleinteilen bleibt einiges übrig: Wer sich mit anderen zusammentut, selbst druckt oder Schrauben schon hat, zahlt weniger.
 
 ➡️ **[Zur Anleitung Schritt für Schritt](#nachbauen-schritt-für-schritt)**
 
