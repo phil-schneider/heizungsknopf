@@ -48,6 +48,8 @@ Gebaut und ausgemessen ist es für **einen** Gas-Raumheizer mit dem Ventil **SIT
 | Lötkolben | für wenige Lötstellen und die Gewindeeinsätze |
 | PC mit USB | zum ersten Aufspielen der Firmware, spätere Updates gehen im Browser ([Schritt 6](#schritt-6-firmware-aufspielen)) |
 
+**Kosten:** Die Druckteile vom Druckdienst und alle Kaufteile haben mit Versand rund 150 € gekostet (November 2026). Dazu kommen die zwei Platinen, das 12-V-Netzteil und das Patchkabel. Wer selbst druckt und Schrauben schon hat, zahlt weniger.
+
 ➡️ **[Zur Anleitung Schritt für Schritt](#nachbauen-schritt-für-schritt)**
 
 ## Stand (30. Dezember 2026)
@@ -76,6 +78,7 @@ Was noch fehlt, steht unter [Offene Punkte](#offene-punkte).
 9. [Sicherheit](#sicherheit)
 10. [Offene Punkte](#offene-punkte)
 11. [Begriffe kurz erklärt](#begriffe-kurz-erklärt)
+12. [Lizenz](#lizenz)
 
 ---
 
@@ -644,3 +647,16 @@ Die Hardware ist gebaut und in Betrieb, die Firmware 1.13.0 läuft am Ofen. Noch
 | **RJ45 / Patchkabel** | der übliche Stecker und das Kabel für Netzwerkanschlüsse. Hier nur als praktisches 8-adriges Kabel genutzt. |
 | **Gewindeeinsatz** | kleine Messinghülse mit Innengewinde, die heiß in Kunststoff gedrückt wird, damit Schrauben dauerhaft halten. |
 | **Ritzel / Zahnkranz** | kleines bzw. großes Zahnrad eines Zahnradpaars. |
+
+---
+
+## Lizenz
+
+© 2026 Philipp Schneider
+
+| Was | Lizenz | Kurz gesagt |
+|---|---|---|
+| Firmware (alles in [`firmware/`](firmware)) | [MIT](firmware/LICENSE) | frei nutzen, ändern und weitergeben, Urheberhinweis und Lizenztext beilegen |
+| Alles andere: Platinen, Druckteile, Bilder und Anleitung | [CC BY-NC-SA 4.0](LICENSE) | nachbauen, ändern und weitergeben erlaubt: mit Namensnennung, nicht kommerziell, Änderungen unter derselben Lizenz |
+
+Die Kurzfassung ersetzt nicht den Lizenztext. Alles wird ohne Gewähr bereitgestellt, siehe auch [Sicherheit](#sicherheit).
