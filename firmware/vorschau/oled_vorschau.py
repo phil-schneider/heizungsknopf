@@ -1,21 +1,28 @@
-# Nachbildung der ESPHome-Display-Lambda aus heizung.yaml (128 x 64, 1 Bit)
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+"""Nachbildung der Display-Ansichten aus heizung.yaml (128 x 64, 1 Bit), Stand Firmware 1.14.0.
+
+Aufruf:  python3 oled_vorschau.py [ausgabeordner]      (Standard: ../../anleitung/bilder)
+Braucht Pillow und die Schrift Roboto als variable Schrift (Google Fonts, Datei Roboto[wdth,wght].ttf);
+anderer Pfad über die Umgebungsvariable ROBOTO.
+Wird die Anzeige in heizung.yaml geändert, hier nachziehen.
+"""
+from PIL import Image, ImageDraw, ImageFont
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
-import os
+import os, sys
 
 TZ = ZoneInfo('Europe/Zurich')
-FD = '/home/claude/fonts/'
-F = {
-    'gross': ImageFont.truetype(FD + 'Roboto-Bold.ttf', 40),
-    'temp': ImageFont.truetype(FD + 'Roboto-Medium.ttf', 26),
-    'fett': ImageFont.truetype(FD + 'Roboto-Bold.ttf', 14),
-    'klein': ImageFont.truetype(FD + 'Roboto-Regular.ttf', 12),
-    'mini': ImageFont.truetype(FD + 'Roboto-Regular.ttf', 10),
-}
+ROBOTO = os.environ.get('ROBOTO', '/usr/share/fonts/truetype/google-fonts/ofl/roboto/Roboto[wdth,wght].ttf')
+
+
+def schrift(gewicht, px):
+    f = ImageFont.truetype(ROBOTO, px)
+    f.set_variation_by_axes([gewicht if a['name'] in (b'Weight', 'Weight') else 100 for a in f.get_variation_axes()])
+    return f
+
+
+F = {'gross': schrift(700, 40), 'temp': schrift(500, 26), 'fett': schrift(700, 14),
+     'klein': schrift(400, 12), 'bruch': schrift(700, 16), 'mini': schrift(400, 10)}
 WT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
-PLAN = {d: [(360, 5), (510, 2), (1020, 5), (1350, 1)] for d in range(5)}
-PLAN.update({d: [(480, 5), (780, 3), (1020, 5), (1380, 1)] for d in (5, 6)})
 
 
 class Disp:
@@ -28,7 +35,7 @@ class Disp:
         font = F[f]
         asc, desc = font.getmetrics()
         w = font.getlength(text)
-        if 'CENTER' in align and ('LEFT' not in align and 'RIGHT' not in align):
+        if align in ('CENTER', 'TOP_CENTER'):
             x0 = x - w / 2
         elif 'RIGHT' in align:
             x0 = x - w
@@ -53,22 +60,15 @@ class Disp:
     def ftri(s, *p): s.d.polygon([(p[0], p[1]), (p[2], p[3]), (p[4], p[5])], fill=1)
 
 
-def naechster(tag, minute):
-    for vor in range(8):
-        d = (tag + vor) % 7
-        for (m, l) in PLAN[d]:
-            if vor > 0 or m > minute:
-                return d, m, l, vor
-    return None
-
-
 def fmt_datum(t, wtag): return (WT[t.weekday()] + ' ' if wtag else '') + t.strftime('%d.%m.')
 def fmt_zeit(t): return t.strftime('%H:%M')
+def stufe_txt(s): return f'{s:g}'.replace('.', ',')
 
 
-def screen(now, stufe=5, basis=5, temp=21.4, wlan=True, zeitplan=True, manuell=False,
-           boost_ende=None, urlaub_ende=None, ui_mode=0, menu_idx=0, edit_tage=7,
-           hinweis=None, homing=False, homing_fehler=False):
+def screen(now, stufe=5, temp=20.9, feuchte=48, wlan=True, wochenplan=True, wechsel=('22:30', 1), zusatz='',
+           boost_ende=None, danach=5, urlaub_ende=None, ui=0, menu_idx=0, edit_tage=7, info=None,
+           hinweis=None, meldung=None, funk_weg=False):
+    """wechsel = (Zeit, Stufe oder 'M'); zusatz = 'geändert' | 'von Hand' | 'manuell'; ui wie ui_mode in der YAML."""
     it = Disp()
     if hinweis:
         it.rect(0, 0, 128, 64); it.rect(2, 2, 124, 60)
@@ -78,24 +78,44 @@ def screen(now, stufe=5, basis=5, temp=21.4, wlan=True, zeitplan=True, manuell=F
             it.print(64, 24, 'fett', hinweis[0], 'CENTER')
             it.print(64, 42, 'klein', hinweis[1], 'CENTER')
         return it.im
-    if ui_mode == 1:
+    if ui == 1:
         it.print(0, 0, 'mini', 'MENÜ')
         it.print(127, 0, 'mini', '+/- wählen', 'TOP_RIGHT')
         it.hline(0, 11, 128)
-        punkte = ['Zeitplan', 'Boost 1 h', 'Urlaub', 'Referenzfahrt', 'Exit']
-        for i in range(5):
-            y = 13 + i * 10
+        punkte = ['Modus', 'Boost 1 h', 'Urlaub', 'Referenzfahrt', 'Info', 'Login zurücksetzen', 'Exit']
+        erste = menu_idx - 4 if menu_idx > 4 else 0
+        for i in range(erste, min(erste + 5, 7)):
+            y = 13 + (i - erste) * 10
             sel = i == menu_idx
             if sel: it.frect(0, y, 128, 10)
             c = 0 if sel else 1
             it.print(3, y - 1, 'mini', punkte[i], color=c)
             r = ''
-            if i == 0: r = 'EIN' if zeitplan else 'AUS'
+            if i == 0: r = 'Wochenplan' if wochenplan else 'Manuell'
             elif i == 1: r = 'aktiv' if boost_ende else ''
             elif i == 2: r = ('bis ' + fmt_datum(urlaub_ende, False)) if urlaub_ende else 'AUS'
+            elif i == 4: r = '>'
             if r: it.print(125, y - 1, 'mini', r, 'TOP_RIGHT', color=c)
         return it.im
-    if ui_mode == 2:
+    if ui == 4:
+        it.print(0, 0, 'mini', 'LOGIN ZURÜCKSETZEN?')
+        it.hline(0, 11, 128)
+        it.print(0, 15, 'mini', 'Benutzer und Passwort')
+        it.print(0, 26, 'mini', 'wie in der Firmware.')
+        it.print(0, 37, 'mini', 'Gerät startet neu.')
+        it.print(0, 52, 'mini', '+ Ja')
+        it.print(127, 52, 'mini', '- Nein', 'TOP_RIGHT')
+        return it.im
+    if ui == 3:
+        nr, titel, zeilen = info
+        it.print(0, 0, 'mini', f'INFO {nr}/6')
+        it.print(127, 0, 'mini', titel, 'TOP_RIGHT')
+        it.hline(0, 11, 128)
+        for n, (l, r) in enumerate(zeilen):
+            it.print(0, 12 + n * 10, 'mini', l)
+            it.print(127, 12 + n * 10, 'mini', r, 'TOP_RIGHT')
+        return it.im
+    if ui == 2:
         it.print(0, 0, 'mini', 'URLAUB')
         it.print(127, 0, 'mini', 'beide = OK', 'TOP_RIGHT')
         it.hline(0, 11, 128)
@@ -114,23 +134,30 @@ def screen(now, stufe=5, basis=5, temp=21.4, wlan=True, zeitplan=True, manuell=F
     # Kopfzeile
     it.frect(0, 6, 2, 3); it.frect(3, 4, 2, 5); it.frect(6, 1, 2, 8)
     if not wlan: it.line(0, 0, 9, 9)
-    it.print(127, 0, 'mini', now.strftime('%H:%M'), 'TOP_RIGHT')
+    it.print(29, 0, 'mini', now.strftime('%H:%M'))
+    if funk_weg:
+        it.print(127, 0, 'mini', 'Thermometer?', 'TOP_RIGHT')
+    else:
+        f = f'{feuchte} %'
+        it.print(127, 0, 'mini', f, 'TOP_RIGHT')
+        fx = round(127 - F['mini'].getlength(f))
+        for i, e in enumerate([2, 2, 1, 1, 0, 0, 0, 1]): it.hline(fx - 8 + e, 1 + i, 5 - 2 * e)
     it.hline(0, 11, 128)
-    st = stufe
-    if st <= 0: it.print(0, 54, 'gross', '*', 'BASELINE_LEFT')
-    else: it.print(0, 47, 'gross', str(st), 'BASELINE_LEFT')
-    for i in range(7):
-        x, h = 27 + i * 5, 6 + i * 3
-        (it.frect if i < st else it.rect)(x, 47 - h, 3, h)
+    # Stufe, halbe Stufe als Bruch, Temperatur
+    it.print(0, 47, 'gross', str(int(stufe)), 'BASELINE_LEFT')
+    if stufe % 1:
+        it.print(32, 16, 'bruch', '1', 'TOP_CENTER')
+        it.frect(26, 32, 12, 2)
+        it.print(32, 32, 'bruch', '2', 'TOP_CENTER')
     it.print(127, 45, 'temp', f'{temp:.1f}°'.replace('.', ','), 'BASELINE_RIGHT')
     it.hline(0, 50, 128)
+    # Fusszeile
     y = 62
-    if homing: it.print(0, y, 'klein', 'Referenzfahrt…', 'BASELINE_LEFT'); return it.im
-    if homing_fehler: it.print(0, y, 'klein', 'Endschalter?', 'BASELINE_LEFT'); return it.im
+    if meldung: it.print(0, y, 'klein', meldung, 'BASELINE_LEFT'); return it.im
     if boost_ende:
         it.fcircle(5, 59, 3); it.ftri(2, 58, 8, 58, 5, 52)
         it.print(13, y, 'klein', 'Boost bis ' + fmt_zeit(boost_ende), 'BASELINE_LEFT')
-        it.print(127, y, 'mini', '> *' if basis <= 0 else f'> {basis}', 'BASELINE_RIGHT')
+        it.print(127, y, 'mini', '> ' + stufe_txt(danach), 'BASELINE_RIGHT')
         return it.im
     if urlaub_ende:
         it.rect(0, 55, 10, 7)
@@ -138,56 +165,52 @@ def screen(now, stufe=5, basis=5, temp=21.4, wlan=True, zeitplan=True, manuell=F
         it.print(13, y, 'klein', 'Urlaub bis ' + fmt_datum(urlaub_ende, False), 'BASELINE_LEFT')
         return it.im
     it.circle(5, 57, 4); it.line(5, 57, 5, 54); it.line(5, 57, 7, 57)
-    if not zeitplan:
+    if not wochenplan:
         it.line(0, 62, 10, 52)
-        it.print(13, y, 'klein', 'Zeitplan aus', 'BASELINE_LEFT')
+        it.print(13, y, 'klein', 'Manueller Modus', 'BASELINE_LEFT')
         return it.im
-    nt, nm, ns, nv = naechster(now.weekday(), now.hour * 60 + now.minute)
-    z = (f'{WT[nt]} ' if nv > 0 else '') + f'{nm // 60:02d}:{nm % 60:02d}'
-    s2 = '*' if ns <= 0 else str(ns)
-    if manuell:
-        it.print(13, y, 'klein', f'{z} > {s2}', 'BASELINE_LEFT')
-        it.print(127, y, 'mini', 'manuell', 'BASELINE_RIGHT')
+    z, ns = wechsel
+    if zusatz:
+        it.print(13, y, 'klein', f'{z} > {ns if ns == "M" else stufe_txt(ns)}', 'BASELINE_LEFT')
+        it.print(127, y, 'mini', zusatz, 'BASELINE_RIGHT')
     else:
-        it.print(13, y, 'klein', f'{z} > Stufe {s2}', 'BASELINE_LEFT')
+        it.print(13, y, 'klein', f'{z} > ' + ('Manuell' if ns == 'M' else 'Stufe ' + stufe_txt(ns)), 'BASELINE_LEFT')
     return it.im
 
 
-def big(im, px=6, on=(236, 244, 255), off=(10, 12, 16), gap=1):
-    """Pixelbild vergrössern, wie ein echtes OLED (leichter Glanz)."""
+def big(im, px=5, rand=8, on=(236, 244, 255), off=(10, 12, 16)):
+    """Pixelbild vergrössern, mit feinem Raster wie auf dem OLED."""
     W, H = im.size
-    out = Image.new('RGB', (W * px, H * px), off)
+    out = Image.new('RGB', (W * px + 2 * rand, H * px + 2 * rand), off)
     d = ImageDraw.Draw(out)
     a = im.load()
     for y in range(H):
         for x in range(W):
             if a[x, y]:
-                d.rectangle([x * px, y * px, x * px + px - 1 - gap, y * px + px - 1 - gap], fill=on)
-    glow = out.filter(ImageFilter.GaussianBlur(px * 0.9))
-    return Image.blend(out, Image.composite(out, glow, out.convert('L').point(lambda v: 255 if v > 60 else 0)), 0.0) if False else Image.eval(
-        Image.merge('RGB', [Image.eval(c, lambda v: v) for c in out.split()]), lambda v: v)
+                d.rectangle([rand + x * px, rand + y * px, rand + x * px + px - 2, rand + y * px + px - 2], fill=on)
+    return out
 
 
-NOW = datetime(2026, 11, 16, 19, 42, tzinfo=TZ)     # Montag
+NOW = datetime(2027, 1, 11, 19, 42, tzinfo=TZ)     # Montag, Beispieldaten
+UE = (NOW + timedelta(days=7)).replace(hour=12, minute=0)
+H1 = NOW + timedelta(minutes=60)
 SCREENS = {
-    'normal': dict(stufe=5, basis=5),
-    'manuell': dict(stufe=3, basis=3, manuell=True),
-    'boost': dict(stufe=7, basis=5, boost_ende=NOW + timedelta(minutes=60)),
-    'urlaub': dict(stufe=1, basis=1, urlaub_ende=(NOW + timedelta(days=7)).replace(hour=12, minute=0)),
-    'zeitplan_aus': dict(stufe=0, basis=0, zeitplan=False),
-    'menu': dict(ui_mode=1, menu_idx=1),
-    'urlaub_einstellen': dict(ui_mode=2, edit_tage=7),
-    'hinweis': dict(hinweis=('Boost aktiv', 'bis ' + fmt_zeit(NOW + timedelta(minutes=60)))),
-    'nacht': None,
+    'normal': dict(),
+    'halbe_stufe': dict(stufe=3.5, wochenplan=False),
+    'geaendert': dict(stufe=4, zusatz='geändert'),
+    'boost': dict(stufe=7, boost_ende=H1),
+    'urlaub': dict(stufe=1, temp=14.2, urlaub_ende=UE),
+    'menue': dict(ui=1),
+    'menue_unten': dict(ui=1, menu_idx=6),
+    'urlaub_einstellen': dict(ui=2),
+    'login': dict(ui=4),
+    'info': dict(ui=3, info=(1, 'Netzwerk', [('IP', '192.168.1.47'), ('Name', 'heizung.local'), ('WLAN', 'MeinWLAN'), ('Signal', '-58 dBm')])),
+    'hinweis_manuell': dict(hinweis=('Manueller Modus', 'Stufe 5,5')),
 }
 
 if __name__ == '__main__':
-    os.makedirs('out/oled', exist_ok=True)
+    ziel = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../anleitung/bilder')
+    os.makedirs(ziel, exist_ok=True)
     for n, kw in SCREENS.items():
-        if kw is None:   # Nacht: nächster Wechsel morgen
-            im = screen(NOW.replace(hour=23, minute=10), stufe=1, basis=1)
-        else:
-            im = screen(NOW, **kw)
-        im.save(f'out/oled/{n}_raw.png')
-        big(im).save(f'out/oled/{n}.png')
-    print('ok')
+        big(screen(NOW, **kw)).save(os.path.join(ziel, f'display_{n}.png'), optimize=True)
+    print('ok', len(SCREENS))

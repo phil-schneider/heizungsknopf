@@ -55,7 +55,7 @@ Gebaut und ausgemessen ist es für **einen** Gas-Raumheizer mit dem Ventil **SIT
 
 Gerechnet mit Preisen vom November 2026, mit Versand, ohne Netzteil und Patchkabel. Wer nur ein Gerät baut, zahlt mehr, hat dann aber Platinen, Schrauben und Gewindeeinsätze übrig.
 
-➡️ **[Zur Anleitung Schritt für Schritt](#nachbauen-schritt-für-schritt)**
+➡️ **[Zur Anleitung Schritt für Schritt](#nachbauen-schritt-für-schritt)** (nachbauen) · **[Zur Bedienungsanleitung](anleitung/README.md)** (benutzen)
 
 ## Stand (30. Dezember 2026)
 
@@ -155,9 +155,10 @@ Falls das Diagramm nicht angezeigt wird, hier dasselbe als Skizze:
 | [`3d-druck/step/`](3d-druck/step) | dieselben Teile als STEP | Teile in einem CAD-Programm ansehen oder anpassen |
 | [`3d-druck/cad/`](3d-druck/cad) | `bedienteil_gehaeuse.py`, `bedienteil_gehaeuse_v05.py`, `motoraufsatz.py`, `motoraufsatz_sensor.py`, `hauptplatine_gehaeuse.py`, `kabelabdeckung.py`, `kabelhalter.py`, `kabelhalter_binder.py`; dazu `bambu_projekt.py`, `export_web_v05.py`, `zrender.py` und `render_*.py` | CadQuery-Skripte für alle Druckteile (Bedienteil, Motoraufsatz und Winkelsensor prüfen auch auf Überschneidungen), Projektdateien für Bambu Studio und Vorschaubilder |
 | [`montage/`](montage) | 11 Montagebilder (PNG) und alle zusammen als PDF | Wo welche Gewindeeinsätze, Schrauben und Gewindestifte hinkommen |
+| [`anleitung/`](anleitung) | [Kurzanleitung](anleitung/kurzanleitung.md) (auch als [PDF](anleitung/kurzanleitung.pdf)), [Bedienung am Display](anleitung/display.md), [Bedienung im Browser](anleitung/webseite.md) | Das fertige Gerät bedienen, ohne Technik |
 | [`firmware/`](firmware) | `heizung.yaml`, `heizung_logik.h`, `heizung_ui.js`, `secrets.example.yaml` | Software für den ESP32 (ESPHome) |
 | [`firmware/test/`](firmware/test) | `as5600_sim.cpp`, `as5600_extract.py`, `modus_test.cpp`, `modus_extract.py`, `funk_test.cpp`, `funk_extract.py`, `verlauf_test.cpp`, `vorlage_test.cpp`, `vorlage_extract.py`, `mock_geraet.py`, `test_sicherung.py`, `test_vorlagen.py` | Tests am PC: Winkelsensor, Modus Wochenplan / Manuell und Funk-Thermometer (nehmen den Code direkt aus `heizung.yaml`), Verlauf; simuliertes Gerät und Browsertest für die Weboberfläche. Aufruf jeweils im Dateikopf |
-| [`firmware/vorschau/`](firmware/vorschau) | `oled_vorschau.py`, `webapp_screenshots.py` | Vorschaubilder von Display und Weboberfläche (Stand der ersten Firmware) |
+| [`firmware/vorschau/`](firmware/vorschau) | `oled_vorschau.py`, `webapp_screenshots.py`, `kurzanleitung_pdf.py` | Bilder von Display und Weboberfläche für die Bedienungsanleitung (Stand 1.14.0) und das PDF der Kurzanleitung |
 | [`bilder/`](bilder) | Vorschaubilder der Platinen und Druckteile | für diese Anleitung |
 
 Was die Dateiendungen bedeuten, steht unten unter [Begriffe kurz erklärt](#begriffe-kurz-erklärt).
@@ -257,7 +258,7 @@ Ab Firmware 1.1.1 stellt die Firmware den Motorstrom über die UART-Verbindung e
 
 ![Alle Display-Ansichten](bilder/display_ansichten.png)
 
-*Die Bilder zeigen den Stand vor Firmware 1.4.0 (mit Balken, ohne halbe Stufen und ohne Luftfeuchte). Wie es heute aussieht, zeigt das Foto ganz oben.*
+*Die Bilder zeigen den Stand vor Firmware 1.4.0 (mit Balken, ohne halbe Stufen und ohne Luftfeuchte). Die heutigen Ansichten stehen in der [Bedienungsanleitung für das Display](anleitung/display.md).*
 
 Die Bilder sind aus der Display-Programmierung der Firmware nachgebildet, mit derselben Schrift und denselben Positionen. Das echte Display kann je nach Modell etwas anders wirken.
 
@@ -418,7 +419,7 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 
 ![Screenshots der Weboberfläche](bilder/weboberflaeche.jpg)
 
-*Stand vor Firmware 1.4.0. Die heutige Startseite und den Wochenplan zeigt das Bild ganz oben.*
+*Stand vor Firmware 1.4.0. Die heutigen Ansichten stehen in der [Bedienungsanleitung für den Browser](anleitung/webseite.md).*
 
 Die Screenshots sind mit der echten Weboberfläche aus `firmware/heizung_ui.js` aufgenommen, aber mit simulierten Gerätedaten (entstanden, bevor die Hardware lief). Ist das Handy auf helles Design eingestellt, erscheint die Oberfläche hell.
 
