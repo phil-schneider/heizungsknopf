@@ -29,6 +29,31 @@ inline std::string hs_text(int hs, bool komma = true) {
   else snprintf(b, sizeof(b), "%d", hs / 2);
   return std::string(b);
 }
+// Ab 1.14.0: Login der Weboberfläche. Eingabe „Benutzer:Passwort“, nur druckbares ASCII, weil der Browser
+// den Benutzer in Anführungszeichen schickt und Umlaute je nach Browser verschieden kodiert.
+struct Login {
+  char user[33];
+  char pw[65];
+};
+static const size_t LOGIN_PW_MIN = 8;
+inline bool login_gueltig(const Login &l) {
+  if (memchr(l.user, 0, sizeof(l.user)) == nullptr || memchr(l.pw, 0, sizeof(l.pw)) == nullptr) return false;
+  if (l.user[0] == 0 || strlen(l.pw) < LOGIN_PW_MIN) return false;
+  for (const char *c = l.user; *c; c++)
+    if (*c <= 0x20 || *c >= 0x7f || *c == ':' || *c == '"' || *c == '\\' || *c == ',') return false;
+  for (const char *c = l.pw; *c; c++)
+    if (*c < 0x20 || *c >= 0x7f) return false;
+  return true;
+}
+inline bool login_lesen(const std::string &t, Login &l) {
+  l = Login{};
+  const size_t p = t.find(':');
+  if (p == std::string::npos || p >= sizeof(l.user) || t.size() - p - 1 >= sizeof(l.pw)) return false;
+  if (t.find('\0') != std::string::npos) return false;
+  memcpy(l.user, t.data(), p);
+  memcpy(l.pw, t.data() + p + 1, t.size() - p - 1);
+  return login_gueltig(l);
+}
 static const char *const WT[7] = {"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"};
 
 // Ab 1.10.0: Ein Planeintrag kann statt einer Stufe „Manuell“ sein (Text „17:00=M“). Ab dieser Zeit

@@ -25,6 +25,7 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 | **1.11.0** | 29.12.2026 | **Taste schaltet auf Manuell:** Drückt man im Modus Wochenplan + oder − am Bedienteil, gilt ab dann der Modus Manuell, der Plan verstellt nichts mehr (Hinweis „Manueller Modus“ am Display). Zurück auf Wochenplan über Menü → „Modus“ oder im Browser. Der Druck, der nur das Display weckt, und das Menü ändern den Modus nicht; Browser und Drehen am Knopf verhalten sich wie bisher. |
 | **1.12.0** | 30.12.2026 | **Planvorlagen:** 5 Plätze für ganze Wochenpläne mit Namen (z. B. „Normal“, „Ferien“), im Browser speichern, laden, umbenennen und löschen. Die Vorlagen liegen im Gerät und sind in der Sicherung enthalten (47 Werte). Am Bedienteil ändert sich nichts. |
 | **1.13.0** | 30.12.2026 | **Luftfeuchte am Display:** oben rechts mit Tropfen-Symbol, die Uhrzeit steht jetzt links davon. Der Wert kommt vom Funk-Thermometer, sonst vom Bedienteil. Ohne Funksignal steht dort „Thermometer?“. Die Display-Nachbildung im Browser zeigt dasselbe. |
+| **1.14.0** | 31.12.2026 | **Anmeldung ändern:** Benutzer und Passwort der Weboberfläche lassen sich unter Einstellungen → Anmeldung ändern und bleiben im Gerät gespeichert. Passwort vergessen: Menü am Bedienteil → „Login zurücksetzen“ (Neustart, danach gilt der Login aus der Firmware). Fertige Images erinnern auf der Startseite daran, das bekannte Standard-Passwort zu ändern. Das Passwort steht in keiner Sicherungsdatei. |
 
 ## Beim Update beachten
 
@@ -45,3 +46,4 @@ Die Versionsnummer steht im Info-Menü (Seite „Firmware“) und in der Webober
 - **Auf 1.12.0:** nichts zu tun, der Wochenplan bleibt. Es gibt noch keine Vorlagen; den jetzigen Plan am besten gleich mit „Speichern als …“ als „Normal“ ablegen.
 - **Auf 1.13.0:** nichts zu tun.
 - **Auf 1.10.0:** nichts zu tun, bestehende Wochenpläne bleiben gleich. Eine Sicherung mit „M“ im Plan lässt sich in älteren Firmware-Versionen nicht sinnvoll laden.
+- **Auf 1.14.0:** nichts zu tun. Der bisherige Login gilt weiter, bis man ihn unter Einstellungen → Anmeldung ändert. Danach zählt der geänderte Login auch dann, wenn man in der `secrets.yaml` einen anderen einträgt.

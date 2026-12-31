@@ -7,6 +7,9 @@
 #
 #  Wer selbst kompiliert, nimmt weiter heizung.yaml mit eigener secrets.yaml.
 # =====================================================================
+substitutions:
+  werk_login: "1"       # Startseite bittet, das bekannte Standard-Passwort zu ändern
+
 packages:
   heizung: !include heizung.yaml
 

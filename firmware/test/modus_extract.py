@@ -17,5 +17,6 @@ for name, marker, ind in [('neu_berechnen', '  - id: neu_berechnen', 10),
                           ('manuell_setzen', '  - id: manuell_setzen', 10),
                           ('urlaub_setzen', '  - id: urlaub_setzen', 10),
                           ('taste', '  - id: taste\n', 10),          # ab 1.11.0
+                          ('login_setzen', '  - id: login_setzen\n', 10),   # ab 1.14.0, für login_test.cpp
                           ('on_time', '    on_time:', 14)]:
     open(os.path.join(HIER, name + '.inc'), 'w', encoding='utf-8').write(block_after(marker, ind))

@@ -35,6 +35,7 @@ struct Zeitw { int hour, minute; };
 struct Sensor { float state = 20.5f; bool has_state() const { return true; } } raumtemp;
 struct BSensor { bool state = false; } brenner;
 struct TSensor { string state; bool hs = false; bool has_state() const { return hs; } void publish_state(const string &s) { state = s; hs = true; } } verlauf_ts;
+struct { int n = 0; void execute() { n++; } } login_zurueck;   // ab 1.14.0
 struct Hinweis { string a, b; void execute(const string &x, const string &y) { a = x; b = y; } } zeige_hinweis;
 
 void modus_f(bool an);

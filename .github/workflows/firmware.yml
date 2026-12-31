@@ -77,7 +77,7 @@ jobs:
           - **`…factory.bin`**: erste Installation per USB auf https://web.esphome.io
           - **`…ota.bin`**: Update im Browser (Einstellungen → Firmware-Update), nur für Geräte mit diesem fertigen Image
 
-          Anmeldung an der Weboberfläche: `admin` / `heizung123`. WLAN „Heizung Fallback“: `heizung123`.
+          Anmeldung an der Weboberfläche: `admin` / `heizung123` (bitte gleich unter Einstellungen → Anmeldung ändern). WLAN „Heizung Fallback“: `heizung123`.
 
           **Achtung:** Wer die Firmware selbst mit eigener `secrets.yaml` kompiliert hat, darf dieses Image nicht einspielen. Das Gerät verliert sonst sein WLAN.
           EOF

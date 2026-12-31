@@ -29,3 +29,4 @@ __pycache__/
 3d-druck/cad/out/
 3d-druck/cad/*.png
 3d-druck/cad/web_*
+firmware/test/login_test

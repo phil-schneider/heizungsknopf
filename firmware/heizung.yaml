@@ -11,7 +11,7 @@
 #                in mA einstellbar; SpreadCycle oder StealthChop per Schalter.
 #  Eigenständig, ohne Home Assistant. Weboberfläche: heizung_ui.js
 #
-#  Menü (beide Tasten): Modus, Boost, Urlaub, Referenzfahrt, Info, Exit.
+#  Menü (beide Tasten): Modus, Boost, Urlaub, Referenzfahrt, Info, Login (ab 1.14.0), Exit.
 #  Info: 6 Seiten (Netzwerk, Firmware, System, Sensoren, Winkel, Funk), +/- blättern, beide = zurück.
 #  Firmware-Version steht unter substitutions → version (bei Änderungen hochzählen).
 #
@@ -123,9 +123,10 @@
 
 substitutions:
   name: heizung
-  version: "1.13.0"       # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
+  version: "1.14.0"       # Firmware-Version: bei jeder Änderung hochzählen (Info-Menü und Web)
   friendly_name: Heizung
   speed: "300"            # Schritte/s Startwert (die Fahrten nutzen „Tempo hoch“ / „Tempo runter“)
+  werk_login: "0"         # 1 = öffentliches Image mit bekanntem Standard-Passwort (Hinweis „Passwort ändern“)
   homing_speed: "250"     # Schritte/s bei der Referenzfahrt (Richtung 7, leichte Richtung)
   homing_weg: "2350"      # so weit fährt die Referenzfahrt Richtung 7 (ganzer Drehbereich ✱ → 7 ≈ 2030 + Reserve)
   schritte_pro_grad: "6.89"   # am Knopf: 1600 Schritte/Motorumdrehung × 34/22 ÷ 360°
@@ -139,8 +140,11 @@ esphome:
   includes:
     - heizung_logik.h
   on_boot:
-    priority: -100
-    then:
+   - priority: 600                          # ab 1.14.0: eigener Login, bevor die Weboberfläche startet
+     then:
+      - script.execute: {id: login_setzen, neu: ""}
+   - priority: -100
+     then:
       - script.execute: plan_laden
       - if:                                 # ab 1.10.1: Bluetooth nur einschalten, wenn gewünscht
           condition:
@@ -327,6 +331,10 @@ time:
 # Zustände
 # ---------------------------------------------------------------------
 globals:
+  - id: login_status          # ab 1.14.0: 0 = aus der secrets.yaml, 1 = am Gerät geändert, 2 = öffentliches Standard-Passwort
+    type: int
+    restore_value: false
+    initial_value: "0"
   - id: plan_sperre           # ab 1.12.0: true, während eine Vorlage alle 7 Tage schreibt
     type: bool
     restore_value: false
@@ -368,7 +376,7 @@ globals:
   - id: tmc_status            # Motortreiber per UART: -1 = noch nicht geprüft, 0 = keine Antwort, 1 = ok
     type: int
     initial_value: "-1"
-  - id: ui_mode               # 0 = normal, 1 = Menü, 2 = Urlaub einstellen, 3 = Info
+  - id: ui_mode               # 0 = normal, 1 = Menü, 2 = Urlaub einstellen, 3 = Info, 4 = Login zurücksetzen?
     type: int
     initial_value: "0"
   - id: info_seite            # Info-Menü: 0 Netzwerk, 1 Firmware, 2 System, 3 Sensoren, 4 Winkel, 5 Funk
@@ -1316,7 +1324,7 @@ script:
           char b[360];
           snprintf(b, sizeof(b),
                    "{\"s\":%s,\"b\":%s,\"zp\":%d,\"ov\":%d,\"be\":%u,\"ue\":%u,\"t\":%u,\"h\":%d,\"hl\":%d,\"hf\":%d,"
-                   "\"tu\":%d,\"tm\":%d,\"nd\":\"%s\",\"nt\":\"%s\",\"ns\":%s,\"as\":%d,\"ak\":%d,\"hd\":%d,\"bl\":%d,\"fk\":%d,\"pm\":%d}",
+                   "\"tu\":%d,\"tm\":%d,\"nd\":\"%s\",\"nt\":\"%s\",\"ns\":%s,\"as\":%d,\"ak\":%d,\"hd\":%d,\"bl\":%d,\"fk\":%d,\"pm\":%d,\"lg\":%d}",
                    hz::hs_text(id(stufe_hs), false).c_str(), hz::hs_text(id(ziel_hs), false).c_str(),
                    id(zeitplan).state ? 1 : 0, id(manuell) ? 1 : 0,
                    (unsigned) id(boost_ende), (unsigned) id(urlaub_ende),
@@ -1324,7 +1332,7 @@ script:
                    id(homing_fehler) ? 1 : 0, id(tmc_status), id(testmodus).state ? 1 : 0, nd, nt,
                    ns >= 0 ? hz::hs_text(ns, false).c_str() : "-1",
                    id(as_sw).state ? id(as_status) : -2, id(as_aktiv) ? 1 : 0, id(hand_aktiv) ? 1 : 0,
-                   id(as_blockiert) ? 1 : 0, fk, pm ? 1 : 0);
+                   id(as_blockiert) ? 1 : 0, fk, pm ? 1 : 0, id(login_status));
           id(status_ts).publish_state(b);
 
   # Motorstrom über UART einstellen, in mA (interne Referenz, R9 spielt keine Rolle mehr).
@@ -1632,6 +1640,56 @@ script:
       - lambda: id(hinweis_aktiv) = false;
       - component.update: oled
 
+  # Ab 1.14.0: Login der Weboberfläche am Gerät ändern. Gespeichert im NVS, gilt vor dem Login aus der
+  # secrets.yaml. neu = "" beim Start laden, "-" löschen (danach Neustart), sonst „Benutzer:Passwort“.
+  # Das Passwort steht in keinem Sensor und keiner Sicherung. Zwei Plätze im Wechsel, weil der
+  # Webserver in einem eigenen Task läuft und die Texte dort direkt liest.
+  - id: login_setzen
+    mode: queued
+    parameters:
+      neu: string
+    then:
+      - lambda: |-
+          static hz::Login platz[2];
+          static int aktiv = 0;
+          static bool bereit = false;
+          static ESPPreferenceObject pref;
+          if (!bereit) {
+            pref = global_preferences->make_preference<hz::Login>(fnv1_hash("hz_login"));
+            bereit = true;
+          }
+          hz::Login &l = platz[1 - aktiv];
+          l = hz::Login{};
+          if (neu == "-") {                               // leer speichern, ab dem Neustart gilt die secrets.yaml
+            pref.save(&l);
+            global_preferences->sync();
+            return;
+          }
+          if (neu.empty()) {
+            id(login_status) = ${werk_login} ? 2 : 0;
+            if (!pref.load(&l) || !hz::login_gueltig(l)) return;
+          } else {
+            if (!hz::login_lesen(std::string(neu.c_str(), neu.size()), l)) {
+              ESP_LOGW("login", "Login nicht geändert: Benutzer oder Passwort ungültig");
+              return;
+            }
+            pref.save(&l);
+            global_preferences->sync();
+            ESP_LOGI("login", "Login der Weboberfläche geändert");
+          }
+          web_server_base::global_web_server_base->set_auth_username(l.user);
+          web_server_base::global_web_server_base->set_auth_password(l.pw);
+          aktiv = 1 - aktiv;
+          id(login_status) = 1;
+
+  - id: login_zurueck
+    mode: single
+    then:
+      - script.execute: {id: login_setzen, neu: "-"}
+      - script.execute: {id: zeige_hinweis, zeile1: "Login zurück", zeile2: "startet neu …"}
+      - delay: 2s
+      - lambda: App.safe_reboot();
+
   # Tastenlogik: k = 1 PLUS, 2 MINUS, 3 beide
   - id: taste
     mode: queued
@@ -1659,9 +1717,9 @@ script:
               }
             }
 
-          } else if (id(ui_mode) == 1) {            // Menü: 0 Modus, 1 Boost, 2 Urlaub, 3 Referenz, 4 Info, 5 Exit
-            if (k == 1) id(menu_idx) = (id(menu_idx) + 5) % 6;
-            else if (k == 2) id(menu_idx) = (id(menu_idx) + 1) % 6;
+          } else if (id(ui_mode) == 1) {            // Menü: 0 Modus, 1 Boost, 2 Urlaub, 3 Referenz, 4 Info, 5 Login, 6 Exit
+            if (k == 1) id(menu_idx) = (id(menu_idx) + 6) % 7;
+            else if (k == 2) id(menu_idx) = (id(menu_idx) + 1) % 7;
             else {
               switch (id(menu_idx)) {
                 case 0:                                 // ab 1.8.0: Modus Wochenplan <-> Manuell
@@ -1709,6 +1767,9 @@ script:
                   id(ui_mode) = 3;
                   id(info_seite) = 0;
                   break;
+                case 5:                                 // ab 1.14.0: erst nachfragen
+                  id(ui_mode) = 4;
+                  break;
                 default:
                   id(ui_mode) = 0;
               }
@@ -1717,6 +1778,10 @@ script:
           } else if (id(ui_mode) == 3) {            // Info: +/- blättern, beide = zurück ins Menü
             if (k == 1) id(info_seite) = (id(info_seite) + 5) % 6;
             else if (k == 2) id(info_seite) = (id(info_seite) + 1) % 6;
+            else id(ui_mode) = 1;
+
+          } else if (id(ui_mode) == 4) {            // ab 1.14.0: Login zurücksetzen? + = ja, sonst zurück
+            if (k == 1) { id(ui_mode) = 0; id(login_zurueck).execute(); }
             else id(ui_mode) = 1;
 
           } else {                                  // Urlaub einstellen
@@ -2579,6 +2644,21 @@ text:
     restore_value: true
     web_server: {sorting_group_id: grp_plan, sorting_weight: 13}
 
+  # Ab 1.14.0: neuer Login als „Benutzer:Passwort“, nur zum Schreiben (der Wert wird nie angezeigt).
+  - platform: template
+    id: login_txt
+    name: "Anmeldung"
+    entity_category: config
+    mode: password
+    max_length: 97
+    optimistic: false
+    set_action:
+      - lambda: |-
+          if (x.empty() || x == "-") return;
+          id(login_setzen).execute(x);
+          id(status_senden).execute();
+    web_server: {sorting_group_id: grp_einst, sorting_weight: 99}
+
 # ---------------------------------------------------------------------
 # Schriften
 # ---------------------------------------------------------------------
@@ -2640,9 +2720,9 @@ display:
         it.print(0, 0, id(f_mini), "MENÜ");
         it.print(127, 0, id(f_mini), TextAlign::TOP_RIGHT, "+/- wählen");
         it.horizontal_line(0, 11, 128);
-        static const char *const punkte[6] = {"Modus", "Boost 1 h", "Urlaub", "Referenzfahrt", "Info", "Exit"};
+        static const char *const punkte[7] = {"Modus", "Boost 1 h", "Urlaub", "Referenzfahrt", "Info", "Login zurücksetzen", "Exit"};
         const int erste = id(menu_idx) > 4 ? id(menu_idx) - 4 : 0;   // 5 Zeilen sichtbar, Liste scrollt
-        for (int i = erste; i < erste + 5 && i < 6; i++) {
+        for (int i = erste; i < erste + 5 && i < 7; i++) {
           const int y = 13 + (i - erste) * 10;
           const bool sel = (i == id(menu_idx));
           if (sel) it.filled_rectangle(0, y, 128, 10);
@@ -2655,6 +2735,18 @@ display:
           if (i == 4) r = ">";
           if (!r.empty()) it.print(125, y - 1, id(f_mini), c, TextAlign::TOP_RIGHT, r.c_str());
         }
+        return;
+      }
+
+      // ---------- Login zurücksetzen (ab 1.14.0) ----------
+      if (id(ui_mode) == 4) {
+        it.print(0, 0, id(f_mini), "LOGIN ZURÜCKSETZEN?");
+        it.horizontal_line(0, 11, 128);
+        it.print(0, 15, id(f_mini), "Benutzer und Passwort");
+        it.print(0, 26, id(f_mini), "wie in der Firmware.");
+        it.print(0, 37, id(f_mini), "Gerät startet neu.");
+        it.print(0, 52, id(f_mini), "+ Ja");
+        it.print(127, 52, id(f_mini), TextAlign::TOP_RIGHT, "- Nein");
         return;
       }
 

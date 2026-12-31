@@ -215,7 +215,13 @@ class H(BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(p.query, keep_blank_values=True)
         val = q.get("value", [None])[0]
         id_ = dom + "/" + name
+        if val is None and body and "urlencoded" in (self.headers.get("Content-Type") or ""):   # wie ESPHome: erst Body, dann Adresse
+            val = urllib.parse.parse_qs(body.decode(), keep_blank_values=True).get("value", [None])[0]
         LOG.append({"id": id_, "m": meth, "v": val})
+        if id_ == "text/Anmeldung":                # ab 1.14.0: nur schreiben, der Wert wird nie gesendet
+            STATUS_EXTRA["lg"] = 1
+            push({"id": "text_sensor/Status", "value": status_json(), "state": status_json()})
+            return self.send(200, "")
         if dom == "button":
             return self.send(200, "")
         if id_ not in STATE:

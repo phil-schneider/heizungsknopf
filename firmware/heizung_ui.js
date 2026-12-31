@@ -460,6 +460,8 @@
         esc(namen.slice(0, 6).join(', ') + (n > 6 ? ' …' : '')) + '</p>' +
         '<div class="zl"><button data-a="sich_nein">So lassen</button><button class="pr" data-a="sich_zurueck">Wiederherstellen</button></div></div>';
     }
+    if (st.lg === 2) h += '<div class="k hinw"><div class="kt or">Bitte Passwort ändern</div><p>Es gilt noch das öffentlich bekannte Standard-Passwort.</p>' +      // ab 1.14.0
+      '<div class="zl"><button class="pr" data-a="lg">Passwort ändern …</button></div></div>';
     h += '<div class="k">' + oled() + '</div>';
 
     if (st.tm) {
@@ -620,6 +622,9 @@
     ['Firmware', 'info', 'text_sensor/Firmware'],
     ['ESPHome', 'info', 'text_sensor/ESPHome Version'],
     ['Gerät', 'button', 'Neustart', 'Neustart'],
+    ['Anmeldung'],                                                                                // ab 1.14.0
+    ['Benutzer und Passwort der Weboberfläche', 'akt', 'lg', 'Ändern …'],
+    ['Vergessen? Am Bedienteil beide Tasten drücken → „Login zurücksetzen“. Dann gilt wieder das Passwort aus der Firmware.', 'txt'],
     ['Einstellungen sichern'],
     ['Wochenplan und alle Einstellungen als Datei', 'akt', 'sich_export', 'Sichern'],
     ['Aus einer Datei laden', 'akt', 'sich_import', 'Datei wählen …'],
@@ -693,6 +698,29 @@
     return h;
   }
 
+  function loginDialog() {                 // ab 1.14.0
+    const feld = (id, lab, typ, ac, v) => '<div class="ez"><label for="' + id + '">' + lab + '</label><input type="' + typ + '" id="' + id + '" class="lgf" maxlength="' + (typ === 'text' ? 32 : 64) + '" autocomplete="' + ac + '" autocapitalize="none" spellcheck="false" value="' + esc(v) + '"></div>';
+    return '<div class="blatt"><h2>Anmeldung ändern<a data-a="zu">✕</a></h2>' +
+      feld('hz-lu', 'Benutzer', 'text', 'username', 'admin') + feld('hz-lp', 'Neues Passwort', 'password', 'new-password', '') + feld('hz-lq', 'Wiederholen', 'password', 'new-password', '') +
+      '<p class="kl or" id="hz-lf"></p><p class="kl">Mindestens 8 Zeichen, ohne Umlaute. Beim Ändern geht das Passwort unverschlüsselt durchs Heimnetz: Nimm keines, das du auch woanders benutzt.</p>' +
+      '<div class="zl"><button data-a="zu">Abbrechen</button><button class="pr" data-a="lgs">Speichern</button></div></div>';
+  }
+  async function loginSpeichern() {
+    const f = (id) => document.getElementById(id), u = f('hz-lu').value.trim(), p = f('hz-lp').value;
+    const fehler = !u ? 'Benutzer fehlt.' : !/^[\x21-\x7e]+$/.test(u) || /[:",\\]/.test(u) ? 'Benutzer: keine Leerzeichen, Umlaute oder : " , \\' :
+      p.length < 8 ? 'Das Passwort braucht mindestens 8 Zeichen.' : !/^[\x20-\x7e]+$/.test(p) ? 'Passwort: bitte ohne Umlaute und Sonderzeichen wie € oder ß.' :
+      p === 'heizung123' ? 'Das ist das bekannte Standard-Passwort.' : p !== f('hz-lq').value ? 'Die Passwörter sind verschieden.' : '';
+    f('hz-lf').textContent = fehler;
+    if (fehler) return;
+    try {                                  // im Body statt in der Adresse, damit es in keinem Verlauf steht
+      const r = await fetch('/text/Anmeldung/set', { method: 'POST', body: new URLSearchParams({ value: u + ':' + p }) });
+      if (!r.ok) { f('hz-lf').textContent = 'Fehler ' + r.status; return; }
+    } catch (e) { f('hz-lf').textContent = 'Keine Verbindung'; return; }
+    dlg = null; zeichneDlg();
+    meldung('Geändert – bitte neu anmelden');
+    setTimeout(() => location.reload(), 2000);
+  }
+
   // ---------- Zeichnen ----------
   let wurzel, dlgEl, geplant = false;
   function zeichne() {
@@ -705,7 +733,7 @@
   const plane = () => { if (!geplant) { geplant = true; setTimeout(zeichne, 80); } };
   function zeichneDlg() {
     dlgEl.className = dlg ? 'an' : '';
-    dlgEl.innerHTML = dlg ? ({ tag: tagDialog, urlaub: urlaubDialog, vl: ladenDialog, vs: speichernDialog })[dlg.typ]() : '';
+    dlgEl.innerHTML = dlg ? ({ tag: tagDialog, urlaub: urlaubDialog, vl: ladenDialog, vs: speichernDialog, lg: loginDialog })[dlg.typ]() : '';
   }
   function dlgLesen() {     // Eingabefelder in den Dialog-Zustand übernehmen
     if (!dlg) return;
@@ -729,6 +757,8 @@
       case 'sw': await sw(v, !val('switch/' + v, false)); break;
       case 'btn': if (v !== 'Neustart' || confirm('Gerät neu starten?')) { await druck(v); meldung('Gesendet'); } break;
       case 'fw': fwIn.click(); break;
+      case 'lg': dlg = { typ: 'lg' }; zeichneDlg(); break;        // ab 1.14.0
+      case 'lgs': await loginSpeichern(); break;
       // Sichern und Laden (ab 1.4.1)
       case 'sich_export': {
         const b = sicherungErstellen();
@@ -929,7 +959,7 @@
   .k .vlz{margin:0 0 8px}.vlb{margin-bottom:10px}.vlb button{padding:8px}button:disabled{opacity:.45;cursor:default}
   .vlk{border-top:1px solid var(--rand);padding:12px 0}.vlk .kt{margin-bottom:6px}.vlk .zl{gap:8px}.vlk .zl button{padding:9px 4px;font-size:14px}.vln{width:100%;box-sizing:border-box;padding:11px}
   .vlw{display:grid;grid-template-columns:20px 1fr;gap:2px 8px;align-items:center;margin-bottom:10px}.vlw small{color:var(--grau);font-size:10px;line-height:1.1}.vlw .leiste div{font-size:0}
-  input.mac{width:150px;font-family:ui-monospace,Menlo,monospace;font-size:13px;text-transform:uppercase}.ok .om2{font-size:11px;align-self:center}
+  input.mac{width:150px;font-family:ui-monospace,Menlo,monospace;font-size:13px;text-transform:uppercase}input.lgf{width:170px;font-size:15px}p.or{color:var(--or)}.ok .om2{font-size:11px;align-self:center}
   .vseg{margin-bottom:12px}.vseg button{padding:9px 2px;white-space:nowrap}
   .vkz{display:flex;gap:8px;margin-bottom:14px}.vkz div{flex:1;background:var(--feld);border-radius:10px;padding:7px 9px}.vkz b{display:block;font-size:16px;white-space:nowrap}.vkz small{color:var(--grau);font-size:11px}
   .vbox{position:relative}.vlab{color:var(--grau);font-size:11px;margin:0 0 2px 30px}.vsvg{display:block;touch-action:pan-y;cursor:crosshair;-webkit-user-select:none;user-select:none}

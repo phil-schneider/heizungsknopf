@@ -80,11 +80,12 @@ Was noch fehlt, steht unter [Offene Punkte](#offene-punkte).
 6. [Was liegt in diesem Repository?](#was-liegt-in-diesem-repository)
 7. [Wie die einzelnen Teile funktionieren](#wie-die-einzelnen-teile-funktionieren)
 8. [Nachbauen Schritt für Schritt](#nachbauen-schritt-für-schritt)
-9. [Sicherheit](#sicherheit)
-10. [Offene Punkte](#offene-punkte)
-11. [Ideen für Verbesserungen](#ideen-für-verbesserungen)
-12. [Begriffe kurz erklärt](#begriffe-kurz-erklärt)
-13. [Lizenz](#lizenz)
+9. [Zugriff von unterwegs](#zugriff-von-unterwegs)
+10. [Sicherheit](#sicherheit)
+11. [Offene Punkte](#offene-punkte)
+12. [Ideen für Verbesserungen](#ideen-für-verbesserungen)
+13. [Begriffe kurz erklärt](#begriffe-kurz-erklärt)
+14. [Lizenz](#lizenz)
 
 ---
 
@@ -402,6 +403,7 @@ Die Firmware besteht aus drei Dateien, die im selben Ordner liegen müssen:
 - **Funk-Thermometer (ab 1.9.0, optional):** siehe [Abschnitt 8](#8-das-funk-thermometer-optional). Ohne Thermometer ändert sich nichts.
 - **Versionsnummer:** steht in `heizung.yaml` unter `substitutions → version` und erscheint im Info-Menü und in der Weboberfläche unter Diagnose. Bei jeder Änderung hochzählen.
 - **Weboberfläche** mit Login, aufgeteilt in Bedienung, Wochenplan, Einstellungen und Diagnose. Sie zeigt auch Raumtemperatur, Luftfeuchte (vom Funk-Thermometer oder vom Bedienteil) und (falls angeschlossen) die Ofentemperatur.
+- **Anmeldung (ab 1.14.0):** Benutzer und Passwort der Weboberfläche lassen sich unter Einstellungen → Anmeldung ändern. Vergessen? Am Bedienteil beide Tasten drücken → „Login zurücksetzen“, dann gilt wieder das Passwort aus der Firmware.
 - **Uhrzeit** kommt automatisch aus dem Internet (Zeitzone Europe/Zurich, in `heizung.yaml` änderbar).
 - **Motor:** Der Knopf dreht sich Richtung 1 schwerer als Richtung 7. Deshalb fährt der Motor Richtung 1 langsamer („Tempo runter“, Standard 150 Schritte/s) als Richtung 7 („Tempo hoch“, 300 Schritte/s) und arbeitet im SpreadCycle-Modus (mehr Kraft, leises Summen; abschaltbar). Strom und Tempo stehen unter **Einstellungen → Motor**.
 - **Referenzfahrt:** Ohne Endschalter fährt der Motor gegen den festen Anschlag 7, weiter als der ganze Drehbereich, und rutscht dort durch (kurzes Rattern, gewollt). Danach kennt er die Position. Sie läuft beim Start, auf Wunsch täglich zu einer festen Uhrzeit und über das Menü. Der Ofen steht dabei für einige Sekunden auf 7. Mit Winkelsensor hält sie am Anschlag sofort an, und nach dem ersten Mal entfallen die Referenzfahrt beim Start und die tägliche Referenzfahrt.
@@ -603,7 +605,7 @@ Die Bilder sind direkt aus den Druckdateien erzeugt. Farben: **gelb** = Gewindee
 Updates: die Datei `….ota.bin` im Browser unter **Einstellungen → Firmware-Update** hochladen. WLAN und Einstellungen sollen dabei erhalten bleiben.
 
 > [!WARNING]
-> Die Passwörter im fertigen Image sind öffentlich bekannt und lassen sich nicht ändern. Es gehört deshalb nur ins eigene Heimnetz, nie direkt ins Internet. Wer eigene Passwörter will, kompiliert selbst (unten).
+> Das Passwort im fertigen Image ist öffentlich bekannt. Bitte gleich nach dem ersten Start ändern: **Einstellungen → Anmeldung** (ab Firmware 1.14.0, die Startseite erinnert daran). Das Passwort für „Heizung Fallback“ bleibt `heizung123`, dieses WLAN gibt es nur, solange das Gerät sein eigentliches WLAN nicht findet.
 > Wer schon selbst kompiliert hat, darf das fertige Image **nicht** einspielen: Das Gerät verliert sonst sein WLAN.
 
 **Selbst kompilieren, mit eigenen Passwörtern**
@@ -621,6 +623,23 @@ Updates: die Datei `….ota.bin` im Browser unter **Einstellungen → Firmware-U
 **Ohne Python, mit dem ESPHome Device Builder von Home Assistant:** Die drei Dateien aus `firmware/` nach `/config/esphome/` kopieren und die Zeilen aus `secrets.example.yaml` unter „Secrets“ an die bestehende Datei anhängen (die Namen beginnen mit `heizung_` und kollidieren nicht mit anderen Geräten). Beim Gerät „Install“ → „Manual download“ → **„Factory format“** wählen. Die `.bin`-Datei dann am PC mit Chrome oder Edge auf [web.esphome.io](https://web.esphome.io) per USB aufspielen („Connect“ → „Install“).
 
 **Motortest ohne Aufsatz:** Unter **Einstellungen → Motortest** den Schalter **Testmodus** einschalten. Dann macht die Firmware keine Referenzfahrt, und Wochenplan und Stufen bewegen den Motor nicht. Die aktuelle Stellung gilt als Nullpunkt. Auf der Startseite erscheint eine Karte „Motortest“ mit −90°, −10°, +10° und +90° (Grad am Knopf; der Motor selbst dreht 1,55-mal so weit), einem Feld für die Position in Prozent von „Grenze Richtung 1“, „Stopp“ und „Nullpunkt hier“. Die Tasten PLUS und MINUS am Bedienteil fahren im Testmodus je 10°. Strom (in mA) und Tempo lassen sich einstellen. Im Testmodus gibt es keine Begrenzung auf den Drehbereich, deshalb nur ohne Aufsatz oder vorsichtig benutzen. Beim Ausschalten startet die normale Referenzfahrt. Auch für den Test braucht die Platine 12 V, über USB allein dreht der Motor nicht.
+
+---
+
+## Zugriff von unterwegs
+
+Die Weboberfläche ist für das Heimnetz gemacht und läuft über `http`. **Bitte keinen Port im Router freigeben:** Dann wäre die Heizung für das ganze Internet erreichbar, und die Daten liefen unverschlüsselt.
+
+Der empfohlene Weg ist ein **VPN** ins Heimnetz. Das Handy baut eine verschlüsselte Verbindung zum Router auf und ist dann so verbunden wie zu Hause. Viele Router können das selbst.
+
+**Beispiel FRITZ!Box** (ab FRITZ!OS 7.50, mit WireGuard):
+
+1. In der FRITZ!Box ein MyFRITZ!-Konto einrichten, damit sie von außen unter einem festen Namen erreichbar ist.
+2. Auf dem Handy die App „WireGuard“ installieren.
+3. In der FRITZ!Box unter **Internet → Freigaben → VPN (WireGuard)** eine Verbindung hinzufügen und den QR-Code mit der App scannen.
+4. Unterwegs das VPN einschalten und die **IP-Adresse** des Geräts öffnen, z. B. `http://192.168.178.50`. Der Name `heizung.local` funktioniert über VPN meist nicht. Die Adresse steht am Display unter **Info → Netzwerk**. In der FRITZ!Box am besten einstellen, dass das Gerät immer dieselbe Adresse bekommt.
+
+Die genaue Anleitung steht beim [Hersteller](https://fritz.com/VPN). Manche Internetanschlüsse lassen keine Verbindungen von außen zu, z. B. einige über Kabel, Glasfaser oder Mobilfunk. Dann hilft der Anbieter weiter.
 
 ---
 
